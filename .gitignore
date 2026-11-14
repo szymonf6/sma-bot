@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+data/
+paper_state.json

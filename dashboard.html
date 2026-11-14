@@ -1,0 +1,1391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMA Crossover Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+/* Layout: header bar, tabs, tile row, 2:1 grid of chart + side panel */
+:root {
+  --bg: #f5f5f3; --card: #ffffff; --soft: #f1f1ee; --fg: #17191c; --muted: #6b6f76; --line: #e4e4e0;
+  --accent: #1f6feb; --fast: #3a5bd9; --slow: #e0603e; --ma3: #b7791f; --trend: #8a4fd6; --band: #9aa0a8; --osc: #0f8b8d;
+  --up: #1e8e4e; --down: #d2382c; --warn: #a77a00; --warn-bg: #fbf3dc; --info-bg: #e8f0fe;
+  --shadow: 0 1px 2px rgba(20, 22, 26, .04);
+  --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f1114; --card: #171a1f; --soft: #1e2228; --fg: #e8eaed; --muted: #8e949c; --line: #2a2f36;
+  --accent: #6aa0ff; --fast: #7c95ff; --slow: #ff8a63; --ma3: #e8b84a; --trend: #c08cff; --band: #6d747d; --osc: #3cc8c9;
+  --up: #3ecf7a; --down: #ff6b5e; --warn: #e8b84a; --warn-bg: #2d2615; --info-bg: #1b2a44;
+  --shadow: none; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--sans); }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; }
+.view { display: grid; gap: 14px; }
+.up { color: var(--up); } .down { color: var(--down); } .muted { color: var(--muted); }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo { width: 38px; height: 38px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; }
+.brand h1 { margin: 0; font-size: 17px; font-weight: 600; }
+.brand p { margin: 0; font-size: 12.5px; color: var(--muted); }
+.badges { display: flex; gap: 8px; flex-wrap: wrap; }
+.badge { font: 600 10.5px var(--sans); letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 99px; border: 1px solid; }
+.badge.paper { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--info-bg); }
+.badge.src { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-bg); }
+.badge.src.live { color: var(--up); border-color: color-mix(in srgb, var(--up) 40%, transparent); background: color-mix(in srgb, var(--up) 10%, var(--card)); }
+.controls { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.conn { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: 13px; }
+.conn i { width: 7px; height: 7px; border-radius: 50%; background: var(--down); }
+.conn.ok i { background: var(--up); }
+button { font: 500 13px var(--sans); color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 13px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .55; cursor: default; }
+.icon-btn { width: 36px; padding: 7px 0; display: grid; place-items: center; }
+.tabs { display: inline-flex; background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+.tabs button { border: 0; background: transparent; padding: 6px 14px; border-radius: 7px; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--card); color: var(--fg); box-shadow: var(--shadow); }
+.alert { color: var(--down); font-size: 12.5px; margin-top: -6px; }
+
+/* tiles */
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.tiles.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.tile .k { font-size: 12.5px; color: var(--muted); }
+.tile .v { font: 600 22px var(--mono); font-variant-numeric: tabular-nums; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.01em; }
+.tile .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* panels */
+.grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.panel .sub { font-size: 12.5px; color: var(--muted); margin: 2px 0 10px; }
+.phead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { color: var(--fg); font: 500 12.5px var(--mono); }
+.sw { width: 12px; height: 2px; border-radius: 1px; display: inline-block; }
+.sw.box { width: 9px; height: 11px; border: 1.5px solid var(--down); border-radius: 2px; background: transparent; }
+.sw.dash { background: repeating-linear-gradient(90deg, var(--band) 0 3px, transparent 3px 5px); }
+.toggles { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); }
+.toggles label { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.toggles input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
+.toggles select { width: auto; padding: 4px 8px; font-size: 12.5px; }
+.chart { height: 380px; position: relative; }
+.chart.small { height: 250px; }
+.pane-wrap { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px; }
+.pane { height: 150px; position: relative; }
+.empty-chart { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; padding: 20px; z-index: 3; }
+
+/* signal */
+.sigbox { display: flex; gap: 12px; background: var(--soft); border-radius: 10px; padding: 12px; margin: 10px 0 6px; }
+.sigicon { width: 30px; height: 30px; flex: none; border-radius: 7px; background: var(--card); display: grid; place-items: center; font-size: 13px; border: 1px solid var(--line); }
+.sigbox b { display: block; font-weight: 600; font-size: 14px; }
+.sigbox p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.row > span:first-child { color: var(--muted); flex: none; }
+.row > span:last-child { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.row > span.txt { font-family: var(--sans); font-size: 12.5px; }
+.rules { margin-top: 14px; font-size: 12.5px; }
+.rules h3 { font-size: 11px; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.rules ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* activity */
+.activity { max-height: 300px; overflow-y: auto; margin-top: 8px; }
+.act { display: grid; grid-template-columns: 78px 54px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.act time { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.act .kind { font: 600 10.5px var(--sans); letter-spacing: .05em; color: var(--muted); padding-top: 1px; }
+.act .kind.TRADE { color: var(--accent); } .act .kind.CROSS, .act .kind.SIGNAL { color: var(--warn); } .act .kind.ERROR { color: var(--down); }
+
+/* tables */
+.tscroll { overflow-x: auto; max-height: 420px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td { font-family: var(--mono); }
+th { position: sticky; top: 0; background: var(--card); font-weight: 600; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+td.reason { font-family: var(--sans); color: var(--muted); text-align: left; }
+.side-BUY, .side-COVER { color: var(--up); font-weight: 600; } .side-SELL, .side-SHORT { color: var(--down); font-weight: 600; }
+.stats td:first-child { font-family: var(--sans); color: var(--muted); }
+.stats td:nth-child(2), .stats th:nth-child(2) { text-align: right; }
+.stats td.na { color: var(--muted); }
+.tag { font: 600 10px var(--sans); letter-spacing: .05em; text-transform: uppercase; color: var(--warn); background: var(--warn-bg); border-radius: 99px; padding: 2px 7px; margin-left: 4px; white-space: nowrap; }
+tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--soft); }
+tr.best td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.empty { color: var(--muted); padding: 16px 0; font-size: 13px; }
+
+/* forms */
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 12px; align-items: end; }
+label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+input, select { font: 14px var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; width: 100%; min-width: 0; }
+details.opts { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+details.opts summary { cursor: pointer; font-weight: 600; font-size: 13.5px; margin-bottom: 10px; }
+details.opts summary span { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.status { font-size: 12.5px; color: var(--muted); }
+.status.err { color: var(--down); }
+.note { font-size: 12px; color: var(--muted); margin: 10px 0 0; max-width: 95ch; }
+.help { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 4px 20px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+.help b { color: var(--fg); font-weight: 500; }
+.morestats { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.morestats b { color: var(--fg); font: 500 12.5px var(--mono); }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--fg); padding: 20px; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; }
+dialog::backdrop { background: rgba(10, 12, 15, .45); }
+dialog h2 { margin: 0 0 4px; font-size: 16px; }
+dialog h3 { margin: 16px 0 0; font-size: 13px; }
+dialog .form { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+dialog hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+.danger { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, var(--line)); }
+
+@media (max-width: 1100px) { .tiles, .tiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); } .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .tiles, .tiles.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } .chart { height: 300px; } .controls { margin-left: 0; } .tile .v { font-size: 18px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <datalist id="symbols"><option value="BTCUSDT"><option value="ETHUSDT"><option value="SOLUSDT"><option value="XRPUSDT"><option value="BNBUSDT"></datalist>
+  <header class="top">
+    <div class="brand">
+      <div class="logo"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14l5-5 3 3 8-8"/><path d="M13 4h5v5"/></svg></div>
+      <div><h1>SMA Crossover Bot</h1><p id="subtitle">BTC/USDT</p></div>
+    </div>
+    <div class="badges"><span class="badge paper">Paper trading</span><span class="badge src" id="srcBadge">Connecting</span></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-view="backtest">Backtest</button>
+      <button role="tab" aria-selected="false" data-view="live">Live paper</button>
+      <button role="tab" aria-selected="false" data-view="futures">Futures backtest</button>
+      <button role="tab" aria-selected="false" data-view="forex">Forex backtest</button>
+    </div>
+    <div class="controls">
+      <span class="conn" id="conn"><i></i><span id="connText">Connecting</span></span>
+      <button id="pauseBtn" class="live-only" hidden>Pause trading</button>
+      <button id="settingsBtn" class="live-only" hidden>Settings</button>
+      <button id="themeBtn" class="icon-btn" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </header>
+  <div class="alert" id="alert" hidden></div>
+
+  <!-- ================= BACKTEST ================= -->
+  <main id="view-backtest" class="view">
+    <section class="panel">
+      <h2>Backtest settings</h2>
+      <div class="sub">Runs the strategy on historical candles. Signals on candle close, fills at the next candle's open.</div>
+      <div class="form">
+        <label>Strategy<select id="bt-kind"><option value="cross">MA crossover</option><option value="fractal">EMA ribbon + fractal</option></select></label>
+        <label>Symbol<input id="bt-symbol" value="BTCUSDT" list="symbols" autocomplete="off" title="Any Binance USDT pair; BTC, ETH, SOL, XRP and BNB are suggested"></label>
+        <label>Candles<select id="bt-interval"></select></label>
+        <label>Period (days)<input id="bt-days" type="number" min="1" step="1" value="30"></label>
+        <label>From (UTC, optional)<input id="bt-from" type="date"></label>
+        <label>To (UTC, optional)<input id="bt-to" type="date"></label>
+        <label>Start cash $<input id="bt-cash" type="number" min="1" value="10000"></label>
+        <label>Fee % (market order)<input id="bt-fee" type="number" min="0" step="0.01" value="0.1"></label>
+        <label data-not="cross">Fee % (take-profit limit)<input id="bt-feemaker" type="number" min="0" step="0.01" value="0.08"></label>
+        <label>Slippage % (market order)<input id="bt-slip" type="number" min="0" step="0.01" value="0.05"></label>
+        <label>Position size<select id="bt-sizing"><option value="all_in">All-in</option><option value="risk">Risk % per trade</option><option value="risk_fixed">Risk % of start cash (no compounding)</option></select></label>
+        <label data-sizing="risk">Risk per trade %<input id="bt-risk" type="number" min="0.1" step="0.1" value="1"></label>
+      </div>
+      <p class="note">From/To override the period. Market orders (entries, stops, signal exits) pay the market fee + slippage; the take-profit is a limit order: limit fee, no slippage. Risk sizing needs a stop and is capped at 1× equity (spot).</p>
+      <div id="bt-strat-blocks"></div><!-- settings of every strategy except the crossover, built from /api/strategies -->
+      <details class="opts" open>
+        <summary id="bt-cross-sum">Indicators &amp; exits <span>· 0 turns an option off</span></summary>
+        <div class="form">
+          <label>Fast average<input id="bt-fast" type="number" min="1" value="20"></label>
+          <label>Slow average<input id="bt-slow" type="number" min="2" value="50"></label>
+          <label>Average type<select id="bt-ma"><option value="sma">SMA</option><option value="ema">EMA</option></select></label>
+          <label>Min gap %<input id="bt-gap" type="number" min="0" step="0.05" value="0"></label>
+          <label>Trend filter SMA<input id="bt-trend" type="number" min="0" step="10" value="0"></label>
+          <label>RSI length<input id="bt-rsilen" type="number" min="2" value="14"></label>
+          <label>Buy only if RSI &lt;<input id="bt-rsimax" type="number" min="0" max="100" value="0"></label>
+          <label>Stop-loss %<input id="bt-stop" type="number" min="0" step="0.5" value="0"></label>
+          <label>Trailing stop %<input id="bt-trail" type="number" min="0" step="0.5" value="0"></label>
+        </div>
+        <div class="help">
+          <span><b>EMA</b> reacts faster than SMA, so crosses come earlier.</span>
+          <span><b>Min gap</b> ignores crosses where the averages barely touch. Cuts back-and-forth trades.</span>
+          <span><b>Trend filter</b> buys only when price is above this long SMA (e.g. 200). Skips buys in a downtrend.</span>
+          <span><b>RSI filter</b> skips buys while RSI is above the limit (e.g. 70, "overbought").</span>
+          <span><b>Stop-loss</b> sells if price falls this % below the buy price.</span>
+          <span><b>Trailing stop</b> sells if price falls this % below the highest close since buying.</span>
+        </div>
+      </details>
+      <div class="actions">
+        <button class="primary" id="bt-run">Run backtest</button>
+        <span class="status" id="bt-status"></span>
+      </div>
+    </section>
+
+    <section class="tiles six">
+      <div class="tile"><div class="k">Strategy result</div><div class="v" id="bt-final">–</div><div class="s" id="bt-ret">&nbsp;</div></div>
+      <div class="tile"><div class="k">Buy &amp; hold instead</div><div class="v" id="bt-bh">–</div><div class="s" id="bt-vs">&nbsp;</div></div>
+      <div class="tile"><div class="k">Max drawdown</div><div class="v" id="bt-dd">–</div><div class="s" id="bt-bhdd">&nbsp;</div></div>
+      <div class="tile"><div class="k">Closed trades</div><div class="v" id="bt-trades">–</div><div class="s" id="bt-win">&nbsp;</div></div>
+      <div class="tile"><div class="k" id="bt-avg-k">Avg trade</div><div class="v" id="bt-avg">–</div><div class="s" id="bt-pf">&nbsp;</div></div>
+      <div class="tile"><div class="k">Fees + slippage</div><div class="v" id="bt-fees">–</div><div class="s" id="bt-exp">&nbsp;</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead">
+        <div><h2>Price &amp; indicators</h2><div class="sub" id="bt-sub">Historical candles</div></div>
+        <div class="toggles">
+          <label><input type="checkbox" id="bt-show-levels" checked> Stop / BE / target</label>
+          <label><input type="checkbox" id="bt-show-trend" checked> Trend SMA</label>
+          <label><input type="checkbox" id="bt-show-bb"> Bollinger</label>
+          <label>Lower panel <select id="bt-pane-mode"><option value="rsi">RSI</option><option value="macd">MACD</option><option value="osc">Strategy indicator</option><option value="none">None</option></select></label>
+        </div>
+      </div>
+      <div class="legend" id="bt-legend"></div>
+      <div class="chart" id="bt-chart"><div class="empty-chart" id="bt-empty">Loading price history…</div></div>
+      <div class="pane-wrap" id="bt-pane-wrap"><div class="legend" id="bt-pane-legend"></div><div class="pane" id="bt-pane"></div></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><div><h2>Strategy equity vs. buy &amp; hold</h2><div class="sub">Same start cash, same fees</div></div>
+        <div class="legend"><span><i class="sw" style="background:var(--fast)"></i>Bot <b id="bt-lg-eq">–</b></span><span id="bt-lg-cmp-wrap" hidden><i class="sw" style="background:var(--ma3)"></i><span id="bt-lg-cmp-name">Crossover</span> <b id="bt-lg-cmp">–</b></span><span><i class="sw" style="background:var(--muted)"></i>Buy &amp; hold <b id="bt-lg-bh">–</b></span></div></div>
+      <div class="chart small" id="bt-eqchart"></div>
+      <div class="morestats" id="bt-more"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Trade statistics</h2><div class="sub" id="bt-stats-sub">Same candles, same costs</div>
+      <div class="tscroll stats" id="bt-stats"><div class="empty">Run a backtest to see statistics.</div></div>
+      <p class="note">R = the money at risk when the trade opened (entry to stop). Expectancy is the average result per trade in R after all fees and slippage; "before costs" uses raw prices only. A stop closer than the round-trip costs means fees + slippage alone would cost more than 1 R.</p>
+    </section>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>Trades</h2><div class="sub">Newest first</div>
+        <div class="tscroll" id="bt-tradelist"><div class="empty">Run a backtest to see trades.</div></div>
+      </section>
+      <section class="panel">
+        <h2>Compare crossover settings</h2>
+        <div class="sub">Tests every fast/slow crossover pair with the indicators and exits set above. Click a row to load it.</div>
+        <div class="form" style="grid-template-columns:1fr 1fr">
+          <label>Fast values<input id="sw-fast" value="5,10,15,20,30"></label>
+          <label>Slow values<input id="sw-slow" value="30,50,100,150,200"></label>
+        </div>
+        <div class="actions"><button id="sw-run">Compare</button><span class="status" id="sw-status"></span></div>
+        <div class="tscroll" id="sw-table" style="margin-top:10px"></div>
+        <p class="note">The best row on past data is usually not the best going forward. Check that a setting also works on a different period before trusting it.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================= LIVE ================= -->
+  <main id="view-live" class="view" hidden>
+    <section class="tiles">
+      <div class="tile"><div class="k" id="lv-price-k">BTC price</div><div class="v" id="lv-price">–</div><div class="s" id="lv-price-s">&nbsp;</div></div>
+      <div class="tile"><div class="k">Bot equity</div><div class="v" id="lv-eq">–</div><div class="s" id="lv-eq-s">&nbsp;</div></div>
+      <div class="tile"><div class="k">Buy &amp; hold instead</div><div class="v" id="lv-bh">–</div><div class="s" id="lv-bh-s">&nbsp;</div></div>
+      <div class="tile"><div class="k">Position</div><div class="v" id="lv-pos">–</div><div class="s" id="lv-pos-s">&nbsp;</div></div>
+      <div class="tile"><div class="k">Closed trades</div><div class="v" id="lv-ct">–</div><div class="s" id="lv-ct-s">&nbsp;</div></div>
+    </section>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="phead">
+          <div><h2>Price &amp; indicators</h2><div class="sub" id="lv-sub">–</div></div>
+          <div class="toggles">
+            <label><input type="checkbox" id="lv-show-levels" checked> Stop / target</label>
+            <label><input type="checkbox" id="lv-show-trend" checked> Trend SMA</label>
+            <label><input type="checkbox" id="lv-show-bb"> Bollinger</label>
+            <label>Lower panel <select id="lv-pane-mode"><option value="rsi">RSI</option><option value="macd">MACD</option><option value="osc">Strategy indicator</option><option value="none">None</option></select></label>
+          </div>
+        </div>
+        <div class="legend" id="lv-legend"></div>
+        <div class="chart" id="lv-chart"><div class="empty-chart" id="lv-empty">Waiting for the first prices…</div></div>
+        <div class="pane-wrap" id="lv-pane-wrap"><div class="legend" id="lv-pane-legend"></div><div class="pane" id="lv-pane"></div></div>
+      </section>
+      <section class="panel">
+        <h2>Signal</h2>
+        <div class="sigbox"><div class="sigicon" id="sig-icon">·</div><div><b id="sig-title">Waiting for data</b><p id="sig-desc">&nbsp;</p></div></div>
+        <div>
+          <div class="row"><span id="sig-fn">Fast average</span><span id="sig-f">–</span></div>
+          <div class="row"><span id="sig-sn">Slow average</span><span id="sig-s">–</span></div>
+          <div class="row"><span id="sig-gn">Gap between them</span><span id="sig-gap">–</span></div>
+          <div class="row"><span>RSI</span><span id="sig-rsi">–</span></div>
+          <div class="row"><span id="sig-filtn">Entry filters</span><span class="txt" id="sig-filters">Off</span></div>
+          <div class="row"><span id="sig-stopn">Exit stop</span><span id="sig-stop">Off</span></div>
+          <div class="row"><span>Candle closes in</span><span id="sig-close">–</span></div>
+          <div class="row"><span>Next price check</span><span id="sig-next">–</span></div>
+          <div class="row"><span id="sig-lastn">Last crossover</span><span class="txt" id="sig-last">None yet</span></div>
+        </div>
+        <div class="rules"><h3>RULES</h3><ol id="rules"></ol></div>
+      </section>
+    </div>
+
+    <div class="grid">
+      <section class="panel">
+        <div class="phead"><div><h2>Paper equity vs. buy &amp; hold</h2><div class="sub">Since the account started</div></div>
+          <div class="legend"><span><i class="sw" style="background:var(--fast)"></i>Bot <b id="lv-lg-eq">–</b></span><span><i class="sw" style="background:var(--muted)"></i>Buy &amp; hold <b id="lv-lg-bh">–</b></span></div></div>
+        <div class="chart small" id="lv-eqchart"></div>
+      </section>
+      <section class="panel">
+        <h2>Bot activity</h2>
+        <div class="activity" id="activity"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Paper trades</h2><div class="sub">Simulated fills, nothing is sent to an exchange</div>
+      <div class="tscroll" id="lv-trades"><div class="empty">No trades yet.</div></div>
+    </section>
+  </main>
+
+  <!-- ================= FUTURES BACKTEST ================= -->
+  <main id="view-futures" class="view" hidden>
+    <section class="panel">
+      <h2>Futures backtest <span class="tag">perpetual · isolated margin · backtest only</span></h2>
+      <div class="sub">Same strategies as spot, executed as a USDT-margined perpetual: leverage, liquidation, funding, maker/taker fees. Signals on candle close, fills at the next candle's open.</div>
+      <div class="form">
+        <label>Strategy<select id="fu-kind"></select></label>
+        <label>Symbol<input id="fu-symbol" value="BTCUSDT" list="symbols" autocomplete="off" title="Any Binance USDT-M perpetual; BTC, ETH, SOL, XRP and BNB are suggested"></label>
+        <label>Candles<select id="fu-interval"></select></label>
+        <label>Period (days)<input id="fu-days" type="number" min="1" step="1" value="30"></label>
+        <label>From (UTC, optional)<input id="fu-from" type="date"></label>
+        <label>To (UTC, optional)<input id="fu-to" type="date"></label>
+        <label>Start cash $<input id="fu-cash" type="number" min="1" value="10000"></label>
+        <label>Leverage (×)<input id="fu-lev" type="number" min="1" max="10" step="1" value="1"></label>
+        <label>Taker fee % (market)<input id="fu-taker" type="number" min="0" step="0.01" value="0.05"></label>
+        <label>Maker fee % (take-profit)<input id="fu-maker" type="number" min="0" step="0.01" value="0.02"></label>
+        <label>Slippage % (market)<input id="fu-slip" type="number" min="0" step="0.01" value="0.05"></label>
+        <label>Maintenance margin %<input id="fu-mmr" type="number" min="0" step="0.1" value="0.5"></label>
+        <label>Funding<select id="fu-funding"><option value="1">Binance history</option><option value="0">Off</option></select></label>
+        <label>Shorts<select id="fu-shorts"><option value="1">On</option><option value="0">Off (long only)</option></select></label>
+        <label>Position size<select id="fu-sizing"><option value="all_in">All-in (margin = all cash)</option><option value="risk">Risk % per trade</option><option value="risk_fixed">Risk % of start cash (no compounding)</option></select></label>
+        <label data-sizing="risk">Risk per trade %<input id="fu-risk" type="number" min="0.1" step="0.1" value="1"></label>
+      </div>
+      <p class="note">Isolated margin: margin = position ÷ leverage. A candle that reaches the liquidation price closes the trade first (before the stop) and the whole margin is lost. Funding every 8 h on the position value: longs pay a positive rate, shorts receive it. Positions are capped at equity × leverage. Prices: Binance USDT-M perpetual candles.</p>
+      <div id="fu-strat-blocks"></div>
+      <div class="actions">
+        <button class="primary" id="fu-run">Run futures backtest</button>
+        <span class="status" id="fu-status">Choose settings and press Run. Nothing runs automatically on this tab.</span>
+      </div>
+    </section>
+
+    <section class="tiles six">
+      <div class="tile"><div class="k">Strategy result</div><div class="v" id="fu-final">–</div><div class="s" id="fu-ret">&nbsp;</div></div>
+      <div class="tile"><div class="k">Buy &amp; hold (1×, no funding)</div><div class="v" id="fu-bh">–</div><div class="s" id="fu-vs">&nbsp;</div></div>
+      <div class="tile"><div class="k">Max drawdown</div><div class="v" id="fu-dd">–</div><div class="s" id="fu-bhdd">&nbsp;</div></div>
+      <div class="tile"><div class="k">Closed trades</div><div class="v" id="fu-trades">–</div><div class="s" id="fu-win">&nbsp;</div></div>
+      <div class="tile"><div class="k">Expectancy per trade</div><div class="v" id="fu-avg">–</div><div class="s" id="fu-pf">&nbsp;</div></div>
+      <div class="tile"><div class="k">Fees + slippage + funding</div><div class="v" id="fu-fees">–</div><div class="s" id="fu-exp">&nbsp;</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead">
+        <div><h2>Price &amp; indicators</h2><div class="sub" id="fu-sub">Perpetual candles</div></div>
+        <div class="toggles">
+          <label><input type="checkbox" id="fu-show-levels" checked> Stop / BE / target / liquidation</label>
+          <label><input type="checkbox" id="fu-show-trend" checked> Trend SMA</label>
+          <label><input type="checkbox" id="fu-show-bb"> Bollinger</label>
+          <label>Lower panel <select id="fu-pane-mode"><option value="rsi">RSI</option><option value="macd">MACD</option><option value="osc">Strategy indicator</option><option value="none">None</option></select></label>
+        </div>
+      </div>
+      <div class="legend" id="fu-legend"></div>
+      <div class="chart" id="fu-chart"><div class="empty-chart" id="fu-empty">Run a futures backtest to see the chart.</div></div>
+      <div class="pane-wrap" id="fu-pane-wrap"><div class="legend" id="fu-pane-legend"></div><div class="pane" id="fu-pane"></div></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><div><h2>Strategy equity vs. buy &amp; hold</h2><div class="sub">Same start cash; buy &amp; hold is a 1× long paying the taker fee, without funding</div></div>
+        <div class="legend"><span><i class="sw" style="background:var(--fast)"></i>Bot <b id="fu-lg-eq">–</b></span><span id="fu-lg-cmp-wrap" hidden><i class="sw" style="background:var(--ma3)"></i><span id="fu-lg-cmp-name">Crossover</span> <b id="fu-lg-cmp">–</b></span><span><i class="sw" style="background:var(--muted)"></i>Buy &amp; hold <b id="fu-lg-bh">–</b></span></div></div>
+      <div class="chart small" id="fu-eqchart"></div>
+      <div class="morestats" id="fu-more"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Trade statistics</h2><div class="sub" id="fu-stats-sub">Same candles, same costs</div>
+      <div class="tscroll stats" id="fu-stats"><div class="empty">Run a futures backtest to see statistics.</div></div>
+      <p class="note">R = the money at risk when the trade opened (entry to stop). Funding is shown as paid (+) / received (−). A liquidation loses the whole margin of that trade.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Trades</h2><div class="sub">Newest first · liquidation price and funding per trade</div>
+      <div class="tscroll" id="fu-tradelist"><div class="empty">Run a futures backtest to see trades.</div></div>
+    </section>
+  </main>
+
+  <!-- ================= FOREX BACKTEST ================= -->
+  <main id="view-forex" class="view" hidden>
+    <section class="panel">
+      <h2>Forex backtest <span class="tag">bid / ask · spread in pips · backtest only</span></h2>
+      <div class="sub">Same strategies as spot and futures, executed on a forex pair: bid / ask prices, spread, optional commission and swap, leverage up to 30:1 (ESMA). Results in R, % and pips.</div>
+      <div class="form">
+        <label>Strategy<select id="fx-kind"></select></label>
+        <label>Symbol<input id="fx-symbol" value="EURUSD" autocomplete="off"></label>
+        <label>Candles<select id="fx-interval"></select></label>
+        <label>Period (days)<input id="fx-days" type="number" min="1" step="1" value="365"></label>
+        <label>From (UTC, optional)<input id="fx-from" type="date"></label>
+        <label>To (UTC, optional)<input id="fx-to" type="date"></label>
+        <label>Start cash $<input id="fx-cash" type="number" min="1" value="10000"></label>
+        <label>Leverage (max 30:1)<input id="fx-lev" type="number" min="1" max="30" step="1" value="30"></label>
+        <label>Spread (pips)<input id="fx-spread" type="number" min="0" step="0.1" value="0.8"></label>
+        <label>Commission $ per lot per side<input id="fx-comm" type="number" min="0" step="0.5" value="0"></label>
+        <label>Swap long (pips / night)<input id="fx-swapl" type="number" step="0.1" value="0"></label>
+        <label>Swap short (pips / night)<input id="fx-swaps" type="number" step="0.1" value="0"></label>
+        <label>Shorts<select id="fx-shorts"><option value="1">On</option><option value="0">Off (long only)</option></select></label>
+        <label>Position size<select id="fx-sizing"><option value="risk">Risk % per trade</option><option value="risk_fixed">Risk % of start cash (no compounding)</option><option value="all_in">All-in (equity × leverage)</option></select></label>
+        <label data-sizing="risk">Risk per trade %<input id="fx-risk" type="number" min="0.1" step="0.1" value="1"></label>
+      </div>
+      <p class="note">Prices: Dukascopy bid candles (1h, 4h UTC, 1d New York close); ask = bid + spread. Longs buy at the ask and sell at the bid, shorts the other way round; a long's stop / target are checked on bid prices, a short's on ask prices. No candles over the weekend: a stop or target the market opens beyond fills at the open. Swap is charged once per New York day boundary held (positive = paid). Pairs quoted in USD only (EURUSD, GBPUSD, AUDUSD, NZDUSD). If Dukascopy cannot be reached, Binance EURUSDT is used and clearly labelled — that is a crypto pair, not forex.</p>
+      <div id="fx-strat-blocks"></div>
+      <div class="actions">
+        <button class="primary" id="fx-run">Run forex backtest</button>
+        <span class="status" id="fx-status">Choose settings and press Run. Nothing runs automatically on this tab.</span>
+      </div>
+    </section>
+
+    <section class="tiles six">
+      <div class="tile"><div class="k">Strategy result</div><div class="v" id="fx-final">–</div><div class="s" id="fx-ret">&nbsp;</div></div>
+      <div class="tile"><div class="k">Buy &amp; hold (1:1 long)</div><div class="v" id="fx-bh">–</div><div class="s" id="fx-vs">&nbsp;</div></div>
+      <div class="tile"><div class="k">Max drawdown</div><div class="v" id="fx-dd">–</div><div class="s" id="fx-bhdd">&nbsp;</div></div>
+      <div class="tile"><div class="k">Closed trades</div><div class="v" id="fx-trades">–</div><div class="s" id="fx-win">&nbsp;</div></div>
+      <div class="tile"><div class="k">Expectancy per trade</div><div class="v" id="fx-avg">–</div><div class="s" id="fx-pf">&nbsp;</div></div>
+      <div class="tile"><div class="k">Spread + commission + swap</div><div class="v" id="fx-fees">–</div><div class="s" id="fx-exp">&nbsp;</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead">
+        <div><h2>Price &amp; indicators</h2><div class="sub" id="fx-sub">Forex candles</div></div>
+        <div class="toggles">
+          <label><input type="checkbox" id="fx-show-levels" checked> Stop / target / orders</label>
+          <label><input type="checkbox" id="fx-show-trend" checked> Trend SMA</label>
+          <label><input type="checkbox" id="fx-show-bb"> Bollinger</label>
+          <label>Lower panel <select id="fx-pane-mode"><option value="rsi">RSI</option><option value="macd">MACD</option><option value="osc">Strategy indicator</option><option value="none">None</option></select></label>
+        </div>
+      </div>
+      <div class="legend" id="fx-legend"></div>
+      <div class="chart" id="fx-chart"><div class="empty-chart" id="fx-empty">Run a forex backtest to see the chart.</div></div>
+      <div class="pane-wrap" id="fx-pane-wrap"><div class="legend" id="fx-pane-legend"></div><div class="pane" id="fx-pane"></div></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><div><h2>Strategy equity vs. buy &amp; hold</h2><div class="sub">Same start cash; buy &amp; hold is a 1:1 long bought at the ask</div></div>
+        <div class="legend"><span><i class="sw" style="background:var(--fast)"></i>Bot <b id="fx-lg-eq">–</b></span><span id="fx-lg-cmp-wrap" hidden><i class="sw" style="background:var(--ma3)"></i><span id="fx-lg-cmp-name">Crossover</span> <b id="fx-lg-cmp">–</b></span><span><i class="sw" style="background:var(--muted)"></i>Buy &amp; hold <b id="fx-lg-bh">–</b></span></div></div>
+      <div class="chart small" id="fx-eqchart"></div>
+      <div class="morestats" id="fx-more"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Trade statistics</h2><div class="sub" id="fx-stats-sub">Same candles, same costs</div>
+      <div class="tscroll stats" id="fx-stats"><div class="empty">Run a forex backtest to see statistics.</div></div>
+      <p class="note">R = the money at risk when the trade opened (entry to stop). Pips are after the spread (gross = bid to bid). Swap is shown as paid (+) / received (−). Break-even win rate of a 2 ATR target / 3 ATR stop = 60 % before costs.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Year by year</h2><div class="sub">Trades counted in the year they close; return from the equity curve</div>
+      <div class="tscroll stats" id="fx-yearly"><div class="empty">Run a forex backtest to see the yearly table.</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>Trades</h2><div class="sub">Newest first · prices in quote currency, result in pips</div>
+      <div class="tscroll" id="fx-tradelist"><div class="empty">Run a forex backtest to see trades.</div></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Live bot settings</h2>
+    <div class="sub" style="color:var(--muted);font-size:12.5px">Changing the candle size or symbol reloads the chart. Your paper account is kept.</div>
+    <div class="form">
+      <label>Strategy<select id="st-kind"><option value="cross">MA crossover</option><option value="fractal">EMA ribbon + fractal</option></select></label>
+      <label>Symbol<input id="st-symbol" list="symbols" autocomplete="off"></label>
+      <label>Candles<select id="st-interval"></select></label>
+      <label>Price check every (s)<input id="st-poll" type="number" min="1"></label>
+      <label>Fee % (market order)<input id="st-fee" type="number" step="0.01" min="0"></label>
+      <label data-not="cross">Fee % (take-profit limit)<input id="st-feemaker" type="number" step="0.01" min="0"></label>
+      <label>Slippage % (market order)<input id="st-slip" type="number" step="0.01" min="0"></label>
+      <label>Position size<select id="st-sizing"><option value="all_in">All-in</option><option value="risk">Risk % per trade</option><option value="risk_fixed">Risk % of start cash (no compounding)</option></select></label>
+      <label data-sizing="risk">Risk per trade %<input id="st-risk" type="number" min="0.1" step="0.1"></label>
+    </div>
+    <div id="st-strat-blocks"></div>
+    <h3 data-only="cross">Indicators &amp; exits <span class="muted" style="font-weight:400">· 0 = off</span></h3>
+    <div class="form" data-only="cross">
+      <label>Fast average<input id="st-fast" type="number" min="1"></label>
+      <label>Slow average<input id="st-slow" type="number" min="2"></label>
+      <label>Average type<select id="st-ma"><option value="sma">SMA</option><option value="ema">EMA</option></select></label>
+      <label>Min gap %<input id="st-gap" type="number" min="0" step="0.05"></label>
+      <label>Trend filter SMA<input id="st-trend" type="number" min="0" step="10"></label>
+      <label>RSI length<input id="st-rsilen" type="number" min="2"></label>
+      <label>Buy only if RSI &lt;<input id="st-rsimax" type="number" min="0" max="100"></label>
+      <label>Stop-loss %<input id="st-stop" type="number" min="0" step="0.5"></label>
+      <label>Trailing stop %<input id="st-trail" type="number" min="0" step="0.5"></label>
+    </div>
+    <div class="actions"><button class="primary" id="st-save">Save settings</button><button id="st-cancel">Cancel</button><button id="st-copy" title="Use the settings from the Backtest tab">Copy from backtest</button><span class="status" id="st-status"></span></div>
+    <hr>
+    <h2 style="font-size:14px">Reset paper account</h2>
+    <div class="form"><label>Start cash $<input id="st-cash" type="number" min="1"></label><div></div></div>
+    <div class="actions"><button type="button" class="danger" id="st-reset">Reset account</button></div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LC = window.LightweightCharts;
+const INTERVALS = ["1m","3m","5m","15m","30m","1h","2h","4h","6h","12h","1d"];
+const IV_SEC = {"1m":60,"3m":180,"5m":300,"15m":900,"30m":1800,"1h":3600,"2h":7200,"4h":14400,"6h":21600,"12h":43200,"1d":86400};
+const usd = (v, d = 2) => v == null || isNaN(v) ? "–" : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (v, d = 2) => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d) + "%";
+const num = (v, d = 2) => v == null ? "–" : v.toFixed(d);
+const sgn = v => v >= 0 ? "up" : "down";
+const arrow = v => v >= 0 ? "▲" : "▼";
+const local = t => t - new Date(t * 1000).getTimezoneOffset() * 60;   // charts show local time
+const tfmt = t => { const d = new Date(t * 1000); return d.toLocaleString([], { ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }), month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+const hms = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const dur = s => { s = Math.max(0, Math.round(s)); if (s < 60) return s + "s"; if (s < 3600) return Math.floor(s / 60) + "m " + (s % 60) + "s"; return Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m"; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+const maLabel = (s, w) => `${w === "fast" ? "Fast" : "Slow"} ${s.ma_type.toUpperCase()} (${s[w]})`;
+const fmtR = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + " R";
+
+/* ---------- strategies: built from the server's registry (GET /api/strategies) ----------
+   The crossover's spot / live fields are static HTML (ids in FIELD_MAP). Every other strategy's fields,
+   and all strategy fields of the futures tab, are generated from the strategy's PARAMS, so a strategy
+   added in app.py with @register appears in every form without touching this file.
+   Prefixes: bt = spot backtest, st = live settings dialog, fu = futures backtest. */
+let REG = [];
+const regOf = kind => REG.find(r => r.kind === kind) || {};
+const viewRoot = x => x === "bt" ? $("view-backtest") : x === "st" ? $("settings") : x === "fx" ? $("view-forex") : $("view-futures");
+const FIELD_MAP = { kind: "kind", ma_type: "ma", fast: "fast", slow: "slow", gap: "gap", trend_len: "trend", rsi_len: "rsilen", rsi_max: "rsimax",
+  stop: "stop", trail: "trail", sizing: "sizing", risk_pct: "risk" };
+function paramField(x, sp) {
+  const attrs = `id="${x}-p-${sp.key}" data-param="${sp.key}" data-type="${sp.type}"`;
+  if (sp.options && sp.options.length) return `<label>${esc(sp.label)}<select ${attrs}>${sp.options.map(([v, t]) =>
+    `<option value="${esc(v)}"${String(v) === String(sp.default) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`;
+  return `<label>${esc(sp.label)}<input ${attrs} type="number"${sp.min != null ? ` min="${sp.min}"` : ""}${sp.max != null ? ` max="${sp.max}"` : ""} step="${sp.step || (sp.type === "int" ? 1 : "any")}" value="${sp.default}"></label>`;
+}
+function buildStrategyBlocks(x, skipCross) {
+  $(x + "-strat-blocks").innerHTML = REG.filter(r => !(skipCross && r.kind === "cross")).map(r => {
+    const fields = r.params.map(sp => paramField(x, sp)).join("") + (x === "bt" && r.spot_backtest_shorts
+      ? `<label>Shorts <span class="tag">futures · backtest only</span><select id="bt-shorts-${r.kind}" data-shorts><option value="0">Off (long only)</option><option value="1">On</option></select></label>` : "");
+    if (x === "st") return `<div data-only="${r.kind}"><h3>${esc(r.title)} <span class="muted" style="font-weight:400">· long only in live paper</span></h3><div class="form">${fields}</div></div>`;
+    return `<details class="opts" open data-only="${r.kind}"><summary>${esc(r.title)}${r.subtitle ? ` <span>· ${esc(r.subtitle)}</span>` : ""}</summary><div class="form">${fields}</div>`
+      + (r.help.length ? `<div class="help">${r.help.map(h => `<span>${h}</span>`).join("")}</div>` : "") + `</details>`;
+  }).join("");
+}
+function fillKindSelect(x) {
+  const sel = $(x + "-kind");
+  for (const r of REG) if (![...sel.options].some(o => o.value === r.kind)) sel.add(new Option(r.label, r.kind));
+}
+function stratFrom(x) {
+  const o = {}, root = viewRoot(x);
+  for (const [k, f] of Object.entries(FIELD_MAP)) { const el = $(x + "-" + f); if (el) o[k] = el.type === "number" ? +el.value : el.value; }
+  root.querySelectorAll("[data-param]").forEach(el => {
+    const t = el.dataset.type;
+    o[el.dataset.param] = t === "bool" ? el.value === "1" : t === "int" || t === "float" ? +el.value : el.value;
+  });
+  if (x === "bt") { const sh = root.querySelector(`[data-only="${o.kind}"] [data-shorts]`); o.shorts = !!sh && sh.value === "1"; }
+  return o;
+}
+function fillStrat(x, st) {
+  for (const [k, f] of Object.entries(FIELD_MAP)) { const el = $(x + "-" + f); if (el && st[k] != null) el.value = st[k]; }
+  viewRoot(x).querySelectorAll("[data-param]").forEach(el => {
+    const v = st[el.dataset.param]; if (v != null) el.value = typeof v === "boolean" ? (v ? "1" : "0") : v;
+  });
+  applyKind(x);
+}
+function applyKind(x) {
+  const root = viewRoot(x), kind = $(x + "-kind").value, sizing = $(x + "-sizing").value;
+  root.querySelectorAll("[data-only]").forEach(e => e.hidden = e.dataset.only !== kind);
+  root.querySelectorAll("[data-not]").forEach(e => e.hidden = e.dataset.not === kind);
+  root.querySelectorAll("[data-sizing]").forEach(e => e.hidden = !sizing.startsWith(e.dataset.sizing));
+  if (x === "bt") $("bt-cross-sum").innerHTML = kind !== "cross"
+    ? `Crossover <span>· runs side by side on the same candles and costs · 0 turns an option off</span>`
+    : `Indicators &amp; exits <span>· 0 turns an option off</span>`;
+}
+function wireKind(x) {
+  $(x + "-kind").addEventListener("change", () => {      // each strategy starts with its own default sizing
+    $(x + "-sizing").value = regOf($(x + "-kind").value).default_sizing || "all_in";
+    if (x !== "st") store.set(x + "-sizing", $(x + "-sizing").value);
+    applyKind(x);
+  });
+  $(x + "-sizing").addEventListener("change", () => applyKind(x));
+}
+function persist(ids) {        // remembered per browser; a stored option that no longer exists falls back to the first one
+  for (const id of ids) {
+    const el = $(id); if (!el) continue;
+    const v = store.get(id, null);
+    if (v != null) { el.value = v; if (el.tagName === "SELECT" && el.value !== v) el.selectedIndex = 0; }
+    el.addEventListener("change", () => store.set(id, el.value));
+  }
+}
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+  return j;
+}
+
+/* ---------- theme ---------- */
+const prefersDark = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches;
+document.documentElement.dataset.theme = store.get("theme", prefersDark ? "dark" : "light");
+$("themeBtn").addEventListener("click", () => {
+  const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = t; store.set("theme", t); allCharts.forEach(o => o.style());
+});
+
+/* ================= CHARTS ================= */
+const allCharts = [];
+const PF = { type: "price", precision: 2, minMove: 0.01 };
+function baseLayout(chart) {
+  chart.applyOptions({
+    layout: { background: { type: "solid", color: cssv("--card") }, textColor: cssv("--muted"), fontFamily: "Geist Mono, ui-monospace, monospace", fontSize: 11 },
+    grid: { vertLines: { color: cssv("--line") }, horzLines: { color: cssv("--line") } },
+    rightPriceScale: { borderColor: cssv("--line"), minimumWidth: 84 }, timeScale: { borderColor: cssv("--line") },
+  });
+}
+const newChart = el => LC.createChart(el, { autoSize: true, crosshair: { mode: 0 }, timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.001 } });   // default 0.5px clips long backtests on fitContent
+const line = (chart, o = {}) => chart.addLineSeries({ lineWidth: 2, priceFormat: PF, priceLineVisible: false, crosshairMarkerVisible: false, ...o });
+
+/* price chart + synced lower pane (RSI or MACD) */
+function makePriceView(prefix) {
+  const v = { prefix, fitted: false, key: null };
+  v.chart = newChart($(prefix + "-chart"));
+  v.candles = v.chart.addCandlestickSeries({ borderVisible: false, priceFormat: PF, priceLineVisible: false });
+  v.bbUp = line(v.chart, { lineWidth: 1, lineStyle: 2, lastValueVisible: false });
+  v.bbMid = line(v.chart, { lineWidth: 1, lineStyle: 1, lastValueVisible: false });
+  v.bbLo = line(v.chart, { lineWidth: 1, lineStyle: 2, lastValueVisible: false });
+  v.trend = line(v.chart, { lineWidth: 2 });
+  // stop / target of each trade: two alternating series each, so consecutive trades never join up
+  // (0-1 stop, 2-3 target, 4-5 liquidation, 6-7 break-even trigger; liquidation only exists in futures trades)
+  // 8-9: working entry orders (e.g. the IRB buy stop) from placement to fill / cancel
+  v.lv = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => line(v.chart, { lineWidth: 1, lastValueVisible: false, lineStyle: i >= 8 ? 3 : i >= 6 ? 1 : i >= 4 ? 2 : 0 }));
+  v.ma = [line(v.chart), line(v.chart), line(v.chart)];
+  v.pane = newChart($(prefix + "-pane"));
+  v.pane.applyOptions({ timeScale: { visible: false } });
+  v.rsi = line(v.pane, { priceFormat: { type: "price", precision: 1, minMove: 0.1 } });
+  v.rsiHi = v.rsi.createPriceLine({ price: 70, lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+  v.rsiLo = v.rsi.createPriceLine({ price: 30, lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+  v.hist = v.pane.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false, priceFormat: PF });
+  v.macd = line(v.pane, { lineWidth: 1.5 }); v.macdSig = line(v.pane, { lineWidth: 1.5 });
+  // strategy oscillator (e.g. Stoch RSI K) with its pivots (markers) and divergence segments
+  v.oscRange = [0, 100];                        // K is 0-100; markers must not stretch the scale (null = auto, e.g. a slope)
+  const fixed = orig => v.oscRange ? { priceRange: { minValue: v.oscRange[0], maxValue: v.oscRange[1] } } : orig();
+  v.osc = line(v.pane, { lineWidth: 1.5, priceFormat: { type: "price", precision: 1, minMove: 0.1 }, autoscaleInfoProvider: fixed });
+  v.oscHi = v.osc.createPriceLine({ price: 80, lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+  v.oscLo = v.osc.createPriceLine({ price: 20, lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+  v.oscDiv = [0, 1].map(() => line(v.pane, { lineWidth: 2, lastValueVisible: false, priceFormat: { type: "price", precision: 1, minMove: 0.1 }, autoscaleInfoProvider: fixed }));   // long, short
+  // keep both charts scrolled/zoomed together
+  let syncing = false;
+  const sync = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false; });
+  sync(v.chart, v.pane); sync(v.pane, v.chart);
+  v.style = () => {
+    baseLayout(v.chart); baseLayout(v.pane);
+    v.candles.applyOptions({ upColor: cssv("--up"), downColor: cssv("--down"), wickUpColor: cssv("--up"), wickDownColor: cssv("--down") });
+    ["--fast", "--slow", "--ma3"].forEach((c, i) => v.ma[i].applyOptions({ color: cssv(c) }));
+    v.lv.forEach((s, i) => s.applyOptions({ color: cssv(i < 2 ? "--down" : i < 4 ? "--up" : i < 6 ? "--trend" : i < 8 ? "--ma3" : "--accent") + "c0" }));
+    v.osc.applyOptions({ color: cssv("--osc") }); v.oscHi.applyOptions({ color: cssv("--down") }); v.oscLo.applyOptions({ color: cssv("--up") });
+    v.trend.applyOptions({ color: cssv("--trend") });
+    for (const s of [v.bbUp, v.bbMid, v.bbLo]) s.applyOptions({ color: cssv("--band") });
+    v.rsi.applyOptions({ color: cssv("--osc") }); v.rsiHi.applyOptions({ color: cssv("--down") }); v.rsiLo.applyOptions({ color: cssv("--up") });
+    v.macd.applyOptions({ color: cssv("--fast") }); v.macdSig.applyOptions({ color: cssv("--slow") });
+    if (v.last) render(v.last);
+  };
+  // crosshair legend
+  v.chart.subscribeCrosshairMove(p => { const i = p && p.logical != null && v.last ? Math.round(p.logical) : null; legend(i != null && i >= 0 && i < v.last.times.length ? i : null); });
+  v.pane.subscribeCrosshairMove(p => { const i = p && p.logical != null && v.last ? Math.round(p.logical) : null; legend(i != null && i >= 0 && i < v.last.times.length ? i : null); });
+
+  function series(times, arr) { return times.map((t, i) => arr && arr[i] != null ? { time: t, value: arr[i] } : { time: t }); }
+  function legend(i) {
+    const d = v.last; if (!d) return;
+    const k = i == null ? d.times.length - 1 : i, s = d.strategy, on = d.opts;
+    const at = a => a ? a[k] : null, px = x => usd(x, v.dp || 2);
+    let h = `<span><i class="sw box"></i>Close <b>${px(d.candles[k][4])}</b></span>`
+      + d.mas.map(m => `<span><i class="sw" style="background:var(--${m.key})"></i>${esc(m.label)} <b>${px(at(m.data))}</b></span>`).join("");
+    const stp = d.lvl[0][k] ?? d.lvl[1][k], tgt = d.lvl[2][k] ?? d.lvl[3][k];
+    if (on.levels && stp != null) h += `<span><i class="sw" style="background:var(--down)"></i>Stop <b>${px(stp)}</b></span>`;
+    if (on.levels && tgt != null) h += `<span><i class="sw" style="background:var(--up)"></i>Target <b>${px(tgt)}</b></span>`;
+    const eo = d.lvl[8][k] ?? d.lvl[9][k];
+    if (on.levels && eo != null) h += `<span><i class="sw" style="background:var(--accent)"></i>Entry order <b>${px(eo)}</b></span>`;
+    const be = d.lvl[6][k] ?? d.lvl[7][k];
+    if (on.levels && be != null) h += `<span><i class="sw" style="background:var(--ma3)"></i>Break-even trigger <b>${px(be)}</b></span>`;
+    const lq = d.lvl[4][k] ?? d.lvl[5][k];
+    if (on.levels && lq != null) h += `<span><i class="sw" style="background:var(--trend)"></i>Liquidation <b>${px(lq)}</b></span>`;
+    if (on.trend && s.trend_len) h += `<span><i class="sw" style="background:var(--trend)"></i>Trend SMA (${s.trend_len}) <b>${px(at(d.ind.trend))}</b></span>`;
+    if (on.bb) h += `<span><i class="sw dash"></i>Bollinger (20, 2) <b>${usd(at(d.ind.bb_lo), 0)} – ${usd(at(d.ind.bb_up), 0)}</b></span>`;
+    $(prefix + "-legend").innerHTML = h;
+    const ox = d.extra && d.extra.osc;
+    $(prefix + "-pane-legend").innerHTML = on.pane === "osc"
+      ? (ox ? `<span><i class="sw" style="background:var(--osc)"></i>${esc(ox.label)} <b>${num(at(ox.data), 1)}</b></span><span class="muted">${(d.extra.osc_lines || []).length ? "dots = K pivots · coloured segments = divergences that became setups, grey = no SFP / wrong side of the EMA" : `levels ${(ox.levels || []).join(" / ")}`}</span>`
+            : `<span class="muted">This strategy has no oscillator of its own. Pick RSI or MACD.</span>`)
+      : on.pane === "rsi"
+      ? `<span><i class="sw" style="background:var(--osc)"></i>RSI (${s.rsi_len}) <b>${num(at(d.ind.rsi), 1)}</b></span><span class="muted">above 70 overbought · below 30 oversold</span>${s.rsi_max ? `<span>buy limit <b>${s.rsi_max}</b></span>` : ""}`
+      : `<span><i class="sw" style="background:var(--fast)"></i>MACD (12, 26) <b>${num(at(d.ind.macd))}</b></span><span><i class="sw" style="background:var(--slow)"></i>Signal (9) <b>${num(at(d.ind.macd_signal))}</b></span><span>Histogram <b>${num(at(d.ind.macd_hist))}</b></span>`;
+  }
+  function render(d) {
+    v.last = d;
+    const pm = $(prefix + "-pane-mode"), hasOsc = !!(d.extra && d.extra.osc);
+    if (v.kind !== d.strategy.kind) {           // a new strategy: show its own oscillator, or leave one that does not exist
+      if (hasOsc && pm.value !== "none") pm.value = "osc"; else if (!hasOsc && pm.value === "osc") pm.value = "rsi";
+      v.kind = d.strategy.kind;
+    }
+    const on = d.opts = { trend: $(prefix + "-show-trend").checked, bb: $(prefix + "-show-bb").checked, pane: $(prefix + "-pane-mode").value,
+      levels: $(prefix + "-show-levels").checked };
+    const T = d.times;
+    v.candles.setData(d.candles.map((k, i) => ({ time: T[i], open: k[1], high: k[2], low: k[3], close: k[4] })));
+    v.ma.forEach((s, i) => { const m = d.mas[i]; s.setData(m ? series(T, m.data) : []); s.applyOptions({ visible: !!m }); });
+    v.trend.setData(series(T, d.ind.trend)); v.trend.applyOptions({ visible: on.trend && !!d.strategy.trend_len && d.strategy.kind !== "fractal" });
+    v.bbUp.setData(series(T, d.ind.bb_up)); v.bbMid.setData(series(T, d.ind.bb_mid)); v.bbLo.setData(series(T, d.ind.bb_lo));
+    for (const s of [v.bbUp, v.bbMid, v.bbLo]) s.applyOptions({ visible: on.bb });
+    const idx = new Map(d.candles.map((k, i) => [k[0], i]));
+    // stop and target lines from each entry candle to its exit candle (or the last candle while open)
+    // Whitespace does not break a line in lightweight-charts 4.1, and each segment takes the colour of the point it
+    // ends on, so every trade gets transparent lead-in / lead-out points: the jump between trades is drawn invisibly.
+    d.lvl = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => new Array(T.length).fill(null));
+    const pts = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => new Array(T.length).fill(null)), CLEAR = "rgba(0,0,0,0)";
+    const put = (k, a, b, val) => {
+      for (let i = a; i <= b; i++) { d.lvl[k][i] = val; pts[k][i] = { value: val }; }
+      if (b + 1 < T.length && !pts[k][b + 1]) pts[k][b + 1] = { value: val, color: CLEAR };
+      if (a > 0 && (!pts[k][a - 1] || pts[k][a - 1].color === CLEAR)) pts[k][a - 1] = { value: val, color: CLEAR };
+    };
+    let open = null, par = 0;
+    const span = (e, x) => {
+      const a = idx.get(e.t); if (a == null) return;
+      const b = x && idx.has(x.t) ? idx.get(x.t) : T.length - 1;
+      const m = x && x.be_t != null && idx.has(x.be_t) ? idx.get(x.be_t) : null;   // candle where the stop moved to break-even
+      if (e.stop != null && m != null && x.be_stop != null) {
+        put(par, a, Math.max(a, m - 1), e.stop);
+        if (b >= Math.max(a + 1, m)) put(par, Math.max(a + 1, m), b, x.be_stop);
+      } else if (e.stop != null) put(par, a, b, e.stop);
+      if (e.be != null) put(6 + par, a, m != null ? m : b, e.be);
+      if (e.target != null) put(2 + par, a, b, e.target);
+      if (e.liq != null) put(4 + par, a, b, e.liq);
+      par ^= 1;
+    };
+    for (const t of d.trades) { if (t.side === "BUY" || t.side === "SHORT") open = t; else if (open) { span(open, t); open = null; } }
+    if (open) span(open, null);
+    let op = 0;                                   // working entry orders: from the candle after placement to fill / cancel
+    for (const o of d.orders || []) {
+      const a0 = idx.get(o.t1), a = a0 == null ? 0 : a0 + 1, b = o.t2 != null && idx.has(o.t2) ? idx.get(o.t2) : T.length - 1;
+      if (a <= b && a < T.length) { put(8 + op, a, b, o.level); op ^= 1; }
+    }
+    v.lv.forEach((s, k) => { s.setData(T.map((t, i) => pts[k][i] ? { time: t, ...pts[k][i] } : { time: t })); s.applyOptions({ visible: on.levels }); });
+    // fills on their own candle; fractal arrows on the pivot candle (filled = traded, grey = ignored while in a trade)
+    const mk = [];
+    for (const t of d.trades) {
+      if (!idx.has(t.t)) continue;
+      const up = t.side === "BUY" || t.side === "COVER";
+      const text = t.reason === "stop-loss" || t.reason === "trailing stop" ? "STOP" : t.reason === "break-even" ? "BE" : t.reason === "target" ? "TP" : t.side;
+      mk.push({ time: T[idx.get(t.t)], position: up ? "belowBar" : "aboveBar", color: cssv(up ? "--up" : "--down"), shape: up ? "arrowUp" : "arrowDown", text });
+    }
+    for (const s of d.signals || []) {
+      if (!idx.has(s.pivot_t)) continue;
+      mk.push({ time: T[idx.get(s.pivot_t)], position: s.side > 0 ? "belowBar" : "aboveBar", color: cssv(s.taken ? "--ma3" : "--band"),
+        shape: s.side > 0 ? "arrowUp" : "arrowDown", text: s.taken ? (s.label || "F") : "" });
+    }
+    const ex = d.extra || {};
+    for (const p of ex.price_marks || []) {         // e.g. swing failure patterns, on their own candle
+      if (!idx.has(p.t)) continue;
+      const kd = p.kind || "sfp";               // sfp: SFP candle · swing: the swept swing · L: correction start · irb: IRB
+      if (kd === "irb") { mk.push({ time: T[idx.get(p.t)], position: p.side > 0 ? "belowBar" : "aboveBar", color: cssv("--ma3"), shape: p.side > 0 ? "arrowUp" : "arrowDown", size: 0.6 }); continue; }
+      mk.push({ time: T[idx.get(p.t)], position: p.side > 0 ? "belowBar" : "aboveBar", color: cssv(kd === "L" ? "--ma3" : kd === "swing" ? "--band" : "--osc"),
+        shape: kd === "L" ? "square" : "circle", size: kd === "swing" ? 0.4 : 0.6, ...(p.text ? { text: p.text } : {}) });
+    }
+    v.candles.setMarkers(mk.sort((a, b) => a.time - b.time));
+    $(prefix + "-pane-wrap").hidden = on.pane === "none";
+    v.rsi.setData(series(T, d.ind.rsi)); v.rsi.applyOptions({ visible: on.pane === "rsi" });
+    v.rsiHi.applyOptions({ lineVisible: on.pane === "rsi" }); v.rsiLo.applyOptions({ lineVisible: on.pane === "rsi" });
+    v.macd.setData(series(T, d.ind.macd)); v.macdSig.setData(series(T, d.ind.macd_signal));
+    v.hist.setData(T.map((t, i) => d.ind.macd_hist[i] != null ? { time: t, value: d.ind.macd_hist[i], color: d.ind.macd_hist[i] >= 0 ? cssv("--up") + "99" : cssv("--down") + "99" } : { time: t }));
+    for (const s of [v.macd, v.macdSig, v.hist]) s.applyOptions({ visible: on.pane === "macd" });
+    const showOsc = on.pane === "osc" && !!ex.osc;
+    v.oscRange = ex.osc && "range" in ex.osc ? ex.osc.range : [0, 100];
+    v.osc.setData(ex.osc ? series(T, ex.osc.data) : []);
+    const lv = (ex.osc && ex.osc.levels) || [80, 20];
+    v.osc.applyOptions({ visible: showOsc }); v.oscHi.applyOptions({ lineVisible: showOsc, price: lv[0] }); v.oscLo.applyOptions({ lineVisible: showOsc, price: lv[1] });
+    const om = [];
+    for (const p of ex.osc_pivots || []) if (idx.has(p.t)) om.push({ time: T[idx.get(p.t)], position: p.side > 0 ? "belowBar" : "aboveBar",
+      color: cssv("--band"), shape: "circle", size: 0.4 });
+    // divergence segments: one line series. A segment takes the colour of the point it starts on, so each
+    // divergence's first point carries its colour and its last point is transparent (the jump to the next one).
+    // Divergences come in time order; a point shared with the next divergence takes that one's colour.
+    const dps = [new Map(), new Map()], col = x => x.ok ? cssv(x.side > 0 ? "--up" : "--down") : cssv("--band") + "a0";
+    for (const x of ex.osc_lines || []) {
+      if (!idx.has(x.t1) || !idx.has(x.t2)) continue;
+      const i1 = idx.get(x.t1), i2 = idx.get(x.t2), dp = dps[x.side > 0 ? 0 : 1];
+      dp.set(i1, { value: x.v1, color: col(x) });
+      if (!dp.has(i2)) dp.set(i2, { value: x.v2, color: CLEAR });
+      if (x.ok) om.push({ time: T[i2], position: x.side > 0 ? "belowBar" : "aboveBar", color: col(x), shape: x.side > 0 ? "arrowUp" : "arrowDown", text: "DIV" });
+    }
+    v.oscDiv.forEach((sr, j) => { const dp = dps[j]; sr.setData([...dp.keys()].sort((a, b) => a - b).map(i => ({ time: T[i], ...dp.get(i) }))); sr.applyOptions({ visible: showOsc }); });
+    v.osc.setMarkers(om.sort((a, b) => a.time - b.time));
+    if (!v.fitted) { v.chart.timeScale().fitContent(); v.fitted = true; }
+    const vr = v.chart.timeScale().getVisibleLogicalRange();
+    if (vr) v.pane.timeScale().setVisibleLogicalRange(vr);
+    legend(null);
+  }
+  v.setData = (d) => {
+    // local times; drop duplicate timestamps (DST change) on every series alike
+    const seen = new Set(), keep = [];
+    d.candles.forEach((k, i) => { const t = local(k[0]); if (!seen.has(t)) { seen.add(t); keep.push(i); } });
+    const pick = a => a ? keep.map(i => a[i]) : null;
+    const ind = {}; for (const k in d.ind) ind[k] = pick(d.ind[k]);
+    const extra = d.extra ? { ...d.extra, osc: d.extra.osc ? { ...d.extra.osc, data: pick(d.extra.osc.data) } : null } : null;
+    render({ ...d, extra, times: keep.map(i => local(d.candles[i][0])), candles: pick(d.candles), mas: (d.mas || []).map(m => ({ ...m, data: pick(m.data) })), ind });
+  };
+  v.refresh = () => v.last && render(v.last);
+  for (const id of ["-show-levels", "-show-trend", "-show-bb", "-pane-mode"]) {
+    const el = $(prefix + id); const k = "opt" + prefix + id;
+    const saved = store.get(k, null);
+    if (saved != null) { if (el.type === "checkbox") el.checked = saved === "1"; else el.value = saved; }
+    el.addEventListener("change", () => { store.set(k, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value); v.refresh(); });
+  }
+  v.setDecimals = dp => {                       // forex prices need 5 decimals
+    v.dp = dp;
+    const pf = { type: "price", precision: dp, minMove: Math.pow(10, -dp) };
+    [v.candles, v.trend, v.bbUp, v.bbMid, v.bbLo, ...v.ma, ...v.lv].forEach(x => x.applyOptions({ priceFormat: pf }));
+    v.chart.applyOptions({ rightPriceScale: { minimumWidth: 84 } });
+  };
+  v.style(); allCharts.push(v); return v;
+}
+
+function makeEquityView(el) {
+  const v = { fitted: false };
+  v.chart = newChart(el);
+  v.bh = line(v.chart, { crosshairMarkerVisible: true }); v.cmp = line(v.chart, { crosshairMarkerVisible: true }); v.bot = line(v.chart, { crosshairMarkerVisible: true });
+  v.style = () => { baseLayout(v.chart); v.bot.applyOptions({ color: cssv("--fast") }); v.bh.applyOptions({ color: cssv("--muted") }); v.cmp.applyOptions({ color: cssv("--ma3") }); };
+  v.setData = pts => {
+    const seen = new Set(), b = [], h = [], c = [];
+    for (const p of pts) {
+      const t = local(p.t); if (seen.has(t)) continue; seen.add(t);
+      b.push({ time: t, value: p.bot }); h.push({ time: t, value: p.bh }); if (p.cmp != null) c.push({ time: t, value: p.cmp });
+    }
+    v.bot.setData(b); v.bh.setData(h); v.cmp.setData(c);
+    if (!v.fitted) { v.chart.timeScale().fitContent(); v.fitted = true; }
+  };
+  v.style(); allCharts.push(v); return v;
+}
+
+function tradeRows(trades, fut = false, base = "BTC", dp = 2) {      // fut: futures trades also show the liquidation price and funding
+  const P = v => usd(v, dp);
+  const lvls = t => (t.stop == null ? "" : ` · stop ${P(t.stop)}${t.target != null ? ` · target ${P(t.target)}${t.tgt_min ? " (minimum R, no break-even)" : ""}` : ""}${t.be != null && (t.side === "BUY" || t.side === "SHORT") ? ` · break-even from ${P(t.be)}` : ""}`)
+    + (t.be_t != null && (t.side === "SELL" || t.side === "COVER") ? ` · stop moved to ${P(t.be_stop)} at ${tfmt(t.be_t)}` : "");
+  return `<table><thead><tr><th>Time</th><th>Side</th><th>Fill price</th><th>${esc(base)}</th><th>Fee</th><th>Trade P&amp;L</th><th>R</th>${fut ? "<th>Liq. price</th><th>Funding</th>" : ""}<th>Equity</th><th style="text-align:left">Reason</th></tr></thead><tbody>${
+    trades.slice().reverse().map(t => `<tr><td>${tfmt(t.t)}</td><td class="side-${t.side}">${t.side}</td><td>${P(t.price)}</td><td>${t.qty.toFixed(t.qty >= 100 ? 2 : 6)}</td><td>${usd(t.fee)}</td>
+    <td>${t.pnl == null ? "–" : `<span class="${sgn(t.pnl)}">${usd(t.pnl)} (${pct(t.pnl_pct)})</span>`}</td><td>${t.r == null ? "–" : `<span class="${sgn(t.r)}">${fmtR(t.r)}</span>`}</td>
+    ${fut ? `<td>${t.liq == null ? "none" : P(t.liq)}</td><td>${t.funding == null ? "–" : usd(t.funding)}</td>` : ""}<td>${usd(t.equity)}</td><td class="reason">${esc((t.reason || "") + lvls(t) + (t.clipped ? " · size capped at 1× equity" : ""))}</td></tr>`).join("")}</tbody></table>`;
+}
+
+/* ---------- tabs ---------- */
+function showView(name) {
+  store.set("view", name);
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === name));
+  $("view-backtest").hidden = name !== "backtest"; $("view-live").hidden = name !== "live"; $("view-futures").hidden = name !== "futures"; $("view-forex").hidden = name !== "forex";
+  document.querySelectorAll(".live-only").forEach(e => e.hidden = name !== "live");
+  if (name === "backtest" && !bt.ran) runBacktest();
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showView(b.dataset.view)));
+
+/* ================= BACKTEST ================= */
+const bt = { ran: false, price: null, eq: null };
+for (const id of ["bt-interval", "st-interval", "fu-interval"]) $(id).innerHTML = INTERVALS.map(i => `<option${i === "5m" ? " selected" : ""}>${i}</option>`).join("");
+$("fx-interval").innerHTML = ["1h", "4h", "1d"].map(i => `<option${i === "1h" ? " selected" : ""}>${i}</option>`).join("");
+const BT_FIELDS = ["kind", "symbol", "interval", "days", "from", "to", "fast", "slow", "fee", "feemaker", "slip", "cash", "sizing", "risk", "ma", "gap", "trend",
+  "rsilen", "rsimax", "stop", "trail"];
+
+function btParams() {
+  const from = $("bt-from").value, to = $("bt-to").value;
+  return { symbol: $("bt-symbol").value.trim().toUpperCase(), interval: $("bt-interval").value, days: +$("bt-days").value,
+    ...(from ? { start: from, end: to || undefined } : {}),
+    fee: +$("bt-fee").value, fee_maker: +$("bt-feemaker").value, slippage: +$("bt-slip").value, cash: +$("bt-cash").value, ...stratFrom("bt") };
+}
+function setStatus(id, msg, err) { $(id).textContent = msg; $(id).classList.toggle("err", !!err); }
+
+async function runBacktest() {
+  const p = btParams();
+  if (!(p.fast >= 1 && p.fast < p.slow)) { setStatus("bt-status", "Fast average must be shorter than slow average.", true); return; }
+  bt.ran = true;
+  const secs = p.start ? (Math.min(Date.now(), Date.parse(p.end || "2999-01-01") + 864e5) - Date.parse(p.start)) / 1000 : p.days * 86400;
+  setStatus("bt-status", `Loading ${Math.max(0, Math.round(secs / IV_SEC[p.interval])).toLocaleString()} candles and running…`);
+  $("bt-run").disabled = true;
+  try {
+    const t0 = performance.now();
+    const r = await api("/api/backtest", p);
+    renderBacktest(r);
+    setStatus("bt-status", `Done in ${((performance.now() - t0) / 1000).toFixed(1)}s · ${r.candles.length.toLocaleString()} candles · ${tfmt(r.from)} to ${tfmt(r.to)}`);
+  } catch (e) { setStatus("bt-status", e.message, true); if (!bt.price) $("bt-empty").textContent = e.message; }
+  finally { $("bt-run").disabled = false; }
+}
+
+function statsTable(r, extra = []) {
+  const cols = [{ name: r.label, s: r.stats }];
+  if (r.compare) cols.push({ name: r.compare.label, s: r.compare.stats });
+  const bh = r.bh_stats;
+  const signed = (v, f) => v == null ? "–" : `<span class="${sgn(v)}">${f(v)}</span>`;
+  const rows = [
+    ["Return", s => signed(s.return_pct, pct), signed(bh.return_pct, pct)],
+    ["Final equity", s => usd(s.final), usd(bh.final)],
+    ["Max drawdown", s => "−" + s.max_dd_pct.toFixed(2) + "%", "−" + bh.max_dd_pct.toFixed(2) + "%"],
+    ["Closed trades", s => s.round_trips + (s.short_trades ? ` (${s.short_trades} short)` : "") + (s.open_position ? " + 1 open" : "")],
+    ["Win rate", s => s.win_rate == null ? "–" : s.win_rate.toFixed(1) + "%"],
+    ["Exits: stop / break-even / target / signal", s => `${s.stops} / ${s.breakevens ?? 0} / ${s.targets} / ${s.signal_exits}`],
+    ["Avg result before costs", s => signed(s.avg_r_gross, fmtR)],
+    ["Expectancy after costs", s => signed(s.expectancy_r, fmtR)],
+    ["Avg win / avg loss (break-even exits excluded)", s => s.r_trades ? `${fmtR(s.avg_win_r)} / ${fmtR(s.avg_loss_r)}` : "–"],
+    ["Longest win / loss streak (break-even ends a streak)", s => `${s.max_win_streak} / ${s.max_loss_streak}`],
+    ["Stop closer than round-trip costs", s => s.r_trades ? `${s.tight_stops} of ${s.round_trips}` : "–"],
+    ["Size capped at 1× equity", s => s.r_trades ? String(s.clipped) : "–"],
+    ["Trades per month / per day", s => s.trades_per_month == null ? "–" : `${s.trades_per_month.toFixed(1)} / ${(s.trades_per_day ?? 0).toFixed(2)}`],
+    ["Entry orders: placed / filled / cancelled", s => !s.orders ? "–" : `${s.orders.placed} / ${s.orders.filled} / ${Object.values(s.orders.cancelled).reduce((a, b) => a + b, 0)}`
+      + (Object.keys(s.orders.cancelled).length ? ` <span class="muted">(${Object.entries(s.orders.cancelled).map(([k, v]) => `${esc(k)}: ${v}`).join(" · ")})</span>` : "")],
+    ["Setups skipped / rejected", s => s.skip_reasons && Object.keys(s.skip_reasons).length ? `${Object.values(s.skip_reasons).reduce((x, y) => x + y, 0)} <span class="muted">(${Object.entries(s.skip_reasons).map(([k, v]) => `${esc(k)}: ${v}`).join(" · ")})</span>` : String(s.skipped)],
+    ["Fees", s => usd(s.fees)],
+    ["Slippage", s => usd(s.slippage)],
+    ["Total costs", s => `${usd(s.costs)} (${(s.costs / r.cash * 100).toFixed(1)}% of start cash)`],
+    ["Time in the market", s => s.exposure_pct.toFixed(0) + "%", "100%"],
+    ["Sharpe (annualised)", s => s.sharpe == null ? "–" : s.sharpe.toFixed(2)],
+    ...extra,
+  ];
+  return `<table><thead><tr><th>Metric</th>${cols.map(c => `<th>${esc(c.name)}</th>`).join("")}<th>Buy &amp; hold</th></tr></thead><tbody>${
+    rows.map(([name, f, b]) => `<tr><td>${name}</td>${cols.map(c => `<td>${f(c.s)}</td>`).join("")}<td class="${b == null ? "na" : ""}">${b ?? "–"}</td></tr>`).join("")}</tbody></table>`;
+}
+
+/* trade outcomes in R (stats.detail from app.outcome_stats); rows only when the strategy has stops */
+function outcomeRows(r) {
+  if (!r.stats.detail || !r.stats.detail.all.trades) return [];
+  const sg = (v, f) => v == null ? "–" : `<span class="${sgn(v)}">${f(v)}</span>`;
+  const pts = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "%";
+  const D = (s, side = "all") => s.detail && s.detail[side] && s.detail[side].trades ? s.detail[side] : null;
+  const row = (name, f, side = "all") => [name, s => { const x = D(s, side); return x ? f(x) : "–"; }];
+  const sideRow = (name, side) => row(name, x => `${x.wins} / ${x.be} / ${x.losses} · ${sg(x.exp_gross_r, fmtR)} → ${sg(x.exp_net_r, fmtR)} · ${sg(x.ret_1pct, pts)}`, side);
+  return [
+    row("Wins / break-even / losses", x => `${x.wins} / ${x.be} / ${x.losses} <span class="muted">(${[x.wins, x.be, x.losses].map(v => (v / x.trades * 100).toFixed(0) + "%").join(" / ")})</span>`),
+    row("Reached +2R before exit", x => x.reach_2r_pct == null ? "–" : x.reach_2r_pct.toFixed(1) + "%"),
+    row("Avg win", x => sg(x.avg_win_r, fmtR)),
+    row("Largest wins", x => x.top_wins_r.length ? x.top_wins_r.map(v => v.toFixed(2)).join(" · ") + " R" : "–"),
+    row("Longest streak: win / BE / loss", x => `${x.streak_win} / ${x.streak_be} / ${x.streak_loss}`),
+    row("Expectancy before → after costs", x => `${sg(x.exp_gross_r, fmtR)} → ${sg(x.exp_net_r, fmtR)}`),
+    row("Result at 1% risk, no compounding", x => `${sg(x.ret_1pct, pts)} <span class="muted">(before costs ${pts(x.ret_1pct_gross)})</span>`),
+    row("Total costs in R", x => `${x.costs_r.toFixed(1)} R <span class="muted">(${x.avg_cost_r.toFixed(2)} R per trade)</span>`),
+    sideRow("Longs: W / BE / L · exp. before → after · 1% result", "long"),
+    sideRow("Shorts: W / BE / L · exp. before → after · 1% result", "short"),
+  ];
+}
+
+function strategyOpts(s) {
+  const size = s.sizing === "risk" ? `risk ${s.risk_pct}% per trade` : s.sizing === "risk_fixed" ? `risk ${s.risk_pct}% of start cash (no compounding)` : "all-in";
+  if (s.kind === "ema3k") return [`EMA ${s.ek_e1}/${s.ek_e2}/${s.ek_e3}`, `Stoch RSI ${s.ek_k}/${s.ek_d}/${s.ek_rsi}/${s.ek_stoch} K×D cross`,
+    s.ek_zone ? `cross only beyond ${s.ek_lo}/${s.ek_hi}` : "cross anywhere", `target ${s.ek_tp}× / stop ${s.ek_sl}× ATR ${s.ek_atr}`,
+    s.ek_min_stop_pct || s.ek_min_stop_cost ? `min stop ${s.ek_min_stop_pct}% / ${s.ek_min_stop_cost}× round-trip` : "",
+    s.shorts ? "shorts on (futures / forex, backtest only)" : "long only", size].filter(Boolean);
+  if (s.kind === "irb") return [`IRB ${Math.round(s.irb_z * 100)}% wick`, `EMA ${s.irb_ema} vs ${s.irb_htf_mult}× timeframe`,
+    `slope ≥ ${s.irb_slope} (${s.irb_slope_bars} candles / ATR ${s.irb_atr})`, `target ${s.irb_rr} R`, s.irb_expiry ? `order valid ${s.irb_expiry} candles` : "order never expires",
+    s.irb_min_stop_pct || s.irb_min_stop_cost ? `min stop ${s.irb_min_stop_pct}% / ${s.irb_min_stop_cost}× round-trip` : "",
+    s.shorts ? "shorts on (futures, backtest only)" : "long only", size].filter(Boolean);
+  if (s.kind === "sreset") return [`EMA ${s.sr_ema}`, `Stoch RSI ${s.sr_rsi}/${s.sr_stoch}/${s.sr_smooth}, reset ${s.sr_lo}/${s.sr_hi}`,
+    s.sr_L === "lookback" ? `L = extreme of ${s.sr_L_bars} candles` : "L since the opposite K zone", `swing ${2 * s.sr_swing + 1} candles`,
+    s.sr_stop_buf ? `stop buffer ${s.sr_stop_buf}%` : "", `min target ${s.sr_min_rr} R`, s.sr_be ? `break-even (${s.sr_be_mode === "costs" ? "entry + costs" : "entry"})` : "no break-even",
+    s.sr_min_stop_pct || s.sr_min_stop_cost ? `min stop ${s.sr_min_stop_pct}% / ${s.sr_min_stop_cost}× round-trip` : "",
+    s.shorts ? "shorts on (futures, backtest only)" : "long only", size].filter(Boolean);
+  if (s.kind === "sfp") return [`SFP swings ${[s.sfp_len1, s.sfp_len2].filter(Boolean).join(" / ")}`, `Stoch RSI ${s.sfp_rsi}/${s.sfp_stoch}/${s.sfp_smooth}`,
+    `close vs EMA ${s.sfp_ema}`, `price low on ${s.sfp_price === "wick" ? "wicks" : "closes"}`, `stop at the ${s.sfp_stop_pick === "latest" ? "latest" : "extreme"} SFP`,
+    s.sfp_target === "lookback" ? `target ${s.sfp_lookback}-candle extreme` : "target since the EMA cross", `min target ${s.sfp_min_rr} R`,
+    s.sfp_be_r ? `break-even at ${s.sfp_be_r} R (${s.sfp_be_mode === "costs" ? "entry + costs" : "entry"})` : "no break-even",
+    s.sfp_detector === "lux" ? "LuxAlgo SFP" : s.sfp_detector === "lux_conf" ? "LuxAlgo SFP, confirmed only" : (s.sfp_swings === "all" ? "own SFP, all unbroken swings" : ""),
+    s.sfp_pair === "recent" ? `divergence vs any K pivot ≤ ${s.sfp_pair_bars} candles` : "", s.sfp_window !== "pivots" ? `SFP window: ${s.sfp_window}` : "",
+    s.sfp_min_stop_pct || s.sfp_min_stop_cost ? `min stop ${s.sfp_min_stop_pct}% / ${s.sfp_min_stop_cost}× round-trip` : "",
+    s.shorts ? "shorts on (futures, backtest only)" : "long only", size];
+  if (s.kind === "fractal") return [`${2 * s.frac_n + 1}-candle fractal`, `${s.pullback} pullback`, `target ${s.rr} R`, s.stop_buf ? `stop buffer ${s.stop_buf}%` : "",
+    s.skip_deep ? `skip pivots through EMA ${s.ema3}` : "", s.trend_exit ? "exit when the EMA order breaks" : "",
+    s.shorts ? "shorts on (futures, backtest only)" : "long only", size].filter(Boolean);
+  return [s.gap ? `gap ${s.gap}%` : "", s.trend_len ? `trend SMA ${s.trend_len}` : "", s.rsi_max ? `RSI < ${s.rsi_max}` : "",
+    s.stop ? `stop ${s.stop}%` : "", s.trail ? `trailing ${s.trail}%` : "", s.sizing === "risk" ? size : ""].filter(Boolean);
+}
+
+function renderBacktest(r) {
+  const st = r.stats, bh = r.bh_stats, s = r.strategy;
+  $("bt-final").textContent = usd(st.final);
+  $("bt-ret").innerHTML = `<span class="${sgn(st.return_pct)}">${arrow(st.return_pct)} ${pct(st.return_pct)}</span> on ${usd(r.cash, 0)}${st.open_position ? " · still holding" : ""}`;
+  $("bt-bh").textContent = usd(bh.final);
+  const diff = st.return_pct - bh.return_pct;
+  $("bt-vs").innerHTML = `<span class="${sgn(diff)}">${arrow(diff)} Bot is ${Math.abs(diff).toFixed(2)} pts ${diff >= 0 ? "ahead" : "behind"}</span>`;
+  $("bt-dd").innerHTML = `<span class="down">−${st.max_dd_pct.toFixed(2)}%</span>`;
+  $("bt-bhdd").textContent = `Buy & hold: −${bh.max_dd_pct.toFixed(2)}%`;
+  $("bt-trades").textContent = st.round_trips;
+  $("bt-win").textContent = st.win_rate == null ? "No closed trades" : `${st.win_rate.toFixed(1)}% winners${st.stops ? ` · ${st.stops} stops` : ""}${st.breakevens ? ` · ${st.breakevens} BE` : ""}${st.targets ? ` · ${st.targets} TP` : ""}`;
+  if (st.expectancy_r != null) {
+    $("bt-avg-k").textContent = "Expectancy per trade";
+    $("bt-avg").innerHTML = `<span class="${sgn(st.expectancy_r)}">${fmtR(st.expectancy_r)}</span>`;
+    $("bt-pf").textContent = `Avg win ${fmtR(st.avg_win_r)} · loss ${fmtR(st.avg_loss_r)}`;
+  } else {
+    $("bt-avg-k").textContent = "Avg trade";
+    $("bt-avg").innerHTML = st.avg_trade_pct == null ? "–" : `<span class="${sgn(st.avg_trade_pct)}">${pct(st.avg_trade_pct)}</span>`;
+    $("bt-pf").textContent = st.profit_factor == null ? "Profit factor –" : `Profit factor ${st.profit_factor.toFixed(2)}`;
+  }
+  $("bt-fees").textContent = usd(st.costs);
+  $("bt-exp").textContent = `In the market ${st.exposure_pct.toFixed(0)}% of the time`;
+  $("bt-more").innerHTML = `<span>Fees <b>${usd(st.fees)}</b></span><span>Slippage <b>${usd(st.slippage)}</b></span><span>Sharpe (annualised) <b>${st.sharpe == null ? "–" : st.sharpe.toFixed(2)}</b></span><span>Buy &amp; hold return <b>${pct(bh.return_pct)}</b></span><span>Options <b>${esc(strategyOpts(s).join(" · ") || "none")}</b></span>`;
+  $("bt-sub").textContent = `${r.symbol} · ${r.interval} candles · ${r.label} · ${r.source}`;
+  $("bt-stats").innerHTML = statsTable(r, outcomeRows(r));
+  $("bt-stats-sub").textContent = `${r.n_candles.toLocaleString()} ${r.interval} candles · ${tfmt(r.from)} to ${tfmt(r.to)} · fee ${r.costs.fee}% market` +
+    `${s.kind !== "cross" ? ` / ${r.costs.fee_maker}% take-profit limit` : ""} · slippage ${r.costs.slippage}% on market orders`;
+
+  $("bt-empty").hidden = true;
+  if (!bt.price) { bt.price = makePriceView("bt"); bt.eq = makeEquityView($("bt-eqchart")); }
+  bt.price.fitted = bt.eq.fitted = false;
+  bt.price.setDecimals(r.price_dp ?? 2);
+  bt.price.setData({ candles: r.candles, mas: r.mas, ind: r.ind, trades: r.trades, signals: r.signals, strategy: s, extra: r.extra, orders: r.orders });
+  bt.eq.setData(r.candles.map((k, i) => ({ t: k[0], bot: r.equity[i], bh: r.bh[i], cmp: r.compare ? r.compare.equity[i] : null })));
+  $("bt-lg-eq").textContent = usd(st.final); $("bt-lg-bh").textContent = usd(bh.final);
+  $("bt-lg-cmp-wrap").hidden = !r.compare;
+  if (r.compare) { $("bt-lg-cmp-name").textContent = r.compare.label; $("bt-lg-cmp").textContent = usd(r.compare.stats.final); }
+  $("bt-tradelist").innerHTML = r.trades.length ? tradeRows(r.trades, false, r.base || "BTC", r.price_dp ?? 2) : `<div class="empty">No trades in this period. Try a longer period, shorter averages or looser filters.</div>`;
+}
+$("bt-run").addEventListener("click", runBacktest);
+document.querySelectorAll("#view-backtest .form input").forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter" && !i.id.startsWith("sw-")) runBacktest(); }));
+
+$("sw-run").addEventListener("click", async () => {
+  const p = { ...btParams(), fast_list: $("sw-fast").value, slow_list: $("sw-slow").value };
+  setStatus("sw-status", "Testing combinations…"); $("sw-run").disabled = true;
+  try {
+    const r = await api("/api/sweep", p);
+    setStatus("sw-status", `${r.rows.length} pairs on ${r.candles.toLocaleString()} candles. Buy & hold: ${pct(r.bh_return_pct)}`);
+    $("sw-table").innerHTML = `<table><thead><tr><th>Fast</th><th>Slow</th><th>Return</th><th>vs B&amp;H</th><th>Max DD</th><th>Trades</th><th>Win %</th></tr></thead><tbody>${
+      r.rows.map((x, i) => `<tr class="pick${i === 0 ? " best" : ""}" data-f="${x.fast}" data-s="${x.slow}"><td>${x.fast}</td><td>${x.slow}</td>
+      <td class="${sgn(x.return_pct)}">${pct(x.return_pct)}</td><td class="${sgn(x.return_pct - r.bh_return_pct)}">${pct(x.return_pct - r.bh_return_pct).replace("%", " pts")}</td>
+      <td>−${x.max_dd_pct.toFixed(1)}%</td><td>${x.round_trips}</td><td>${x.win_rate == null ? "–" : x.win_rate.toFixed(0)}</td></tr>`).join("")}</tbody></table>`;
+    $("sw-table").querySelectorAll("tr.pick").forEach(tr => tr.addEventListener("click", () => {
+      $("bt-fast").value = tr.dataset.f; $("bt-slow").value = tr.dataset.s; store.set("bt-fast", tr.dataset.f); store.set("bt-slow", tr.dataset.s);
+      runBacktest(); window.scrollTo({ top: 0, behavior: "smooth" });
+    }));
+  } catch (e) { setStatus("sw-status", e.message, true); }
+  finally { $("sw-run").disabled = false; }
+});
+
+/* ================= FUTURES BACKTEST (never runs on its own) ================= */
+const fu = { price: null, eq: null };
+function fuParams() {
+  const from = $("fu-from").value, to = $("fu-to").value;
+  return { ...stratFrom("fu"), symbol: $("fu-symbol").value.trim().toUpperCase(), interval: $("fu-interval").value, days: +$("fu-days").value,
+    ...(from ? { start: from, end: to || undefined } : {}), cash: +$("fu-cash").value, leverage: +$("fu-lev").value,
+    fee_taker: +$("fu-taker").value, fee_maker: +$("fu-maker").value, slippage: +$("fu-slip").value, mmr: +$("fu-mmr").value,
+    funding: $("fu-funding").value === "1", shorts: $("fu-shorts").value === "1" };
+}
+async function runFutures() {
+  const p = fuParams();
+  if (!(p.fast >= 1 && p.fast < p.slow)) { setStatus("fu-status", "Crossover: fast average must be shorter than slow average.", true); return; }
+  const secs = p.start ? (Math.min(Date.now(), Date.parse(p.end || "2999-01-01") + 864e5) - Date.parse(p.start)) / 1000 : p.days * 86400;
+  setStatus("fu-status", `Loading ${Math.max(0, Math.round(secs / IV_SEC[p.interval])).toLocaleString()} candles${p.funding ? " and funding history" : ""} and running…`);
+  $("fu-run").disabled = true;
+  try {
+    const t0 = performance.now();
+    const r = await api("/api/futures/backtest", p);
+    renderFutures(r);
+    setStatus("fu-status", `Done in ${((performance.now() - t0) / 1000).toFixed(1)}s · ${r.candles.length.toLocaleString()} candles · ${tfmt(r.from)} to ${tfmt(r.to)}`);
+  } catch (e) { setStatus("fu-status", e.message, true); }
+  finally { $("fu-run").disabled = false; }
+}
+function renderFutures(r) {
+  const st = r.stats, bh = r.bh_stats, s = r.strategy, f = r.futures;
+  $("fu-final").textContent = usd(st.final);
+  $("fu-ret").innerHTML = `<span class="${sgn(st.return_pct)}">${arrow(st.return_pct)} ${pct(st.return_pct)}</span> on ${usd(r.cash, 0)} · ${f.leverage}×${st.open_position ? " · still open" : ""}`;
+  $("fu-bh").textContent = usd(bh.final);
+  const diff = st.return_pct - bh.return_pct;
+  $("fu-vs").innerHTML = `<span class="${sgn(diff)}">${arrow(diff)} Bot is ${Math.abs(diff).toFixed(2)} pts ${diff >= 0 ? "ahead" : "behind"}</span>`;
+  $("fu-dd").innerHTML = `<span class="down">−${st.max_dd_pct.toFixed(2)}%</span>`;
+  $("fu-bhdd").textContent = `Buy & hold: −${bh.max_dd_pct.toFixed(2)}%`;
+  $("fu-trades").textContent = st.round_trips;
+  $("fu-win").textContent = st.win_rate == null ? "No closed trades"
+    : `${st.win_rate.toFixed(1)}% winners · ${st.long.trades} long / ${st.short.trades} short${st.liquidations ? ` · ${st.liquidations} liquidated` : ""}`;
+  if (st.expectancy_r != null) {
+    $("fu-avg").innerHTML = `<span class="${sgn(st.expectancy_r)}">${fmtR(st.expectancy_r)}</span>`;
+    $("fu-pf").textContent = `Avg win ${fmtR(st.avg_win_r)} · loss ${fmtR(st.avg_loss_r)}`;
+  } else {
+    $("fu-avg").innerHTML = st.avg_trade_pct == null ? "–" : `<span class="${sgn(st.avg_trade_pct)}">${pct(st.avg_trade_pct)}</span>`;
+    $("fu-pf").textContent = "No stop, so no R · avg trade shown";
+  }
+  $("fu-fees").textContent = usd(st.costs);
+  $("fu-exp").textContent = `Fees ${usd(st.fees)} · funding ${usd(st.funding)}`;
+  const fund = f.funding === "off" ? "off" : `${f.funding} · ${f.funding_events} payments${f.funding_avg_pct != null ? `, avg ${f.funding_avg_pct.toFixed(4)}%` : ""}`;
+  $("fu-more").innerHTML = `<span>Leverage <b>${f.leverage}× isolated</b></span><span>Fees <b>${f.fee_taker}% taker / ${f.fee_maker}% maker</b></span>
+    <span>Slippage <b>${f.slippage}%</b></span><span>Maintenance margin <b>${f.mmr}%</b></span><span>Shorts <b>${f.shorts ? "on" : "off"}</b></span>
+    <span>Funding <b>${esc(fund)}</b></span><span>Options <b>${esc(strategyOpts(s).join(" · ") || "none")}</b></span>`;
+  $("fu-sub").textContent = `${r.symbol} · ${r.interval} candles · ${r.label} · ${r.source}`;
+  const sideRow = (name, key) => [name, x => x[key] ? `${x[key].trades} / ${x[key].win_rate == null ? "–" : x[key].win_rate.toFixed(1) + "%"} / ${usd(x[key].pnl)} / ${fmtR(x[key].expectancy_r)}` : "–"];
+  $("fu-stats").innerHTML = statsTable(r, [
+    sideRow("Longs: trades / win / P&L / expectancy", "long"),
+    sideRow("Shorts: trades / win / P&L / expectancy", "short"),
+    ["Funding paid (+) / received (−)", x => x.funding == null ? "–" : usd(x.funding)],
+    ["Liquidations", x => x.liquidations == null ? "–" : String(x.liquidations)],
+    ...outcomeRows(r),
+  ]);
+  $("fu-stats-sub").textContent = `${r.n_candles.toLocaleString()} ${r.interval} candles · ${tfmt(r.from)} to ${tfmt(r.to)} · ${f.leverage}× · fees ${f.fee_taker}% / ${f.fee_maker}% · funding ${f.funding}`;
+  $("fu-empty").hidden = true;
+  if (!fu.price) { fu.price = makePriceView("fu"); fu.eq = makeEquityView($("fu-eqchart")); }
+  fu.price.fitted = fu.eq.fitted = false;
+  fu.price.setDecimals(r.price_dp ?? 2);
+  fu.price.setData({ candles: r.candles, mas: r.mas, ind: r.ind, trades: r.trades, signals: r.signals, strategy: s, extra: r.extra, orders: r.orders });
+  fu.eq.setData(r.candles.map((k, i) => ({ t: k[0], bot: r.equity[i], bh: r.bh[i], cmp: r.compare ? r.compare.equity[i] : null })));
+  $("fu-lg-eq").textContent = usd(st.final); $("fu-lg-bh").textContent = usd(bh.final);
+  $("fu-lg-cmp-wrap").hidden = !r.compare;
+  if (r.compare) { $("fu-lg-cmp-name").textContent = r.compare.label; $("fu-lg-cmp").textContent = usd(r.compare.stats.final); }
+  $("fu-tradelist").innerHTML = r.trades.length ? tradeRows(r.trades, true, r.base || "BTC", r.price_dp ?? 2) : `<div class="empty">No trades in this period.</div>`;
+}
+$("fu-run").addEventListener("click", runFutures);
+document.querySelectorAll("#view-futures .form input").forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") runFutures(); }));
+
+
+/* ================= FOREX BACKTEST (never runs on its own) ================= */
+const fx = { price: null, eq: null };
+function fxParams() {
+  const from = $("fx-from").value, to = $("fx-to").value;
+  return { ...stratFrom("fx"), symbol: $("fx-symbol").value.trim().toUpperCase().replace("/", ""), interval: $("fx-interval").value, days: +$("fx-days").value,
+    ...(from ? { start: from, end: to || undefined } : {}), cash: +$("fx-cash").value, leverage: +$("fx-lev").value,
+    spread: +$("fx-spread").value, commission: +$("fx-comm").value, swap_long: +$("fx-swapl").value, swap_short: +$("fx-swaps").value,
+    shorts: $("fx-shorts").value === "1" };
+}
+async function runForex() {
+  const p = fxParams();
+  if (!(p.fast >= 1 && p.fast < p.slow)) { setStatus("fx-status", "Crossover: fast average must be shorter than slow average.", true); return; }
+  setStatus("fx-status", "Loading forex candles (first run downloads them from Dukascopy, which can take a while) and running…");
+  $("fx-run").disabled = true;
+  try {
+    const t0 = performance.now();
+    const r = await api("/api/forex/backtest", p);
+    renderForex(r);
+    setStatus("fx-status", `Done in ${((performance.now() - t0) / 1000).toFixed(1)}s · ${r.candles.length.toLocaleString()} candles · ${tfmt(r.from)} to ${tfmt(r.to)}` + (r.fallback ? " · WARNING: crypto pair EURUSDT, not forex" : ""), r.fallback);
+  } catch (e) { setStatus("fx-status", e.message, true); }
+  finally { $("fx-run").disabled = false; }
+}
+const pips = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(1) + " pips";
+function fxTradeRows(trades) {
+  return `<table><thead><tr><th>Time</th><th>Side</th><th>Fill price</th><th>Units</th><th>Trade P&amp;L</th><th>R</th><th>Pips</th><th>Swap</th><th>Equity</th><th style="text-align:left">Reason</th></tr></thead><tbody>${
+    trades.slice().reverse().map(t => `<tr><td>${tfmt(t.t)}</td><td class="side-${t.side}">${t.side}</td><td>${t.price.toFixed(5)}</td><td>${Math.round(t.qty).toLocaleString()}</td>
+    <td>${t.pnl == null ? "–" : `<span class="${sgn(t.pnl)}">${usd(t.pnl)} (${pct(t.pnl_pct)})</span>`}</td><td>${t.r == null ? "–" : `<span class="${sgn(t.r)}">${fmtR(t.r)}</span>`}</td>
+    <td>${t.pips == null ? "–" : `<span class="${sgn(t.pips)}">${pips(t.pips)}</span>`}</td><td>${t.funding == null ? "–" : usd(t.funding)}</td><td>${usd(t.equity)}</td>
+    <td class="reason">${esc((t.reason || "") + (t.stop != null && (t.side === "BUY" || t.side === "SHORT") ? ` · stop ${t.stop.toFixed(5)} (${t.stop_pips.toFixed(1)} pips) · target ${t.target.toFixed(5)}` : "") + (t.clipped ? " · size capped at equity × leverage" : ""))}</td></tr>`).join("")}</tbody></table>`;
+}
+function renderForex(r) {
+  const st = r.stats, bh = r.bh_stats, s = r.strategy, f = r.forex;
+  $("fx-final").textContent = usd(st.final);
+  $("fx-ret").innerHTML = `<span class="${sgn(st.return_pct)}">${arrow(st.return_pct)} ${pct(st.return_pct)}</span> · ${pips(st.pips.pips)}${st.open_position ? " · still open" : ""}`;
+  $("fx-bh").textContent = usd(bh.final);
+  const diff = st.return_pct - bh.return_pct;
+  $("fx-vs").innerHTML = `<span class="${sgn(diff)}">${arrow(diff)} Bot is ${Math.abs(diff).toFixed(2)} pts ${diff >= 0 ? "ahead" : "behind"}</span>`;
+  $("fx-dd").innerHTML = `<span class="down">−${st.max_dd_pct.toFixed(2)}%</span>`;
+  $("fx-bhdd").textContent = `Return / max DD ${st.ret_to_dd == null ? "–" : st.ret_to_dd.toFixed(2)} · buy & hold DD −${bh.max_dd_pct.toFixed(2)}%`;
+  $("fx-trades").textContent = st.round_trips;
+  $("fx-win").textContent = st.win_rate == null ? "No closed trades" : `${st.win_rate.toFixed(1)}% winners · ${st.pips_long.trades} long / ${st.pips_short.trades} short`;
+  $("fx-avg").innerHTML = st.expectancy_r == null ? "–" : `<span class="${sgn(st.expectancy_r)}">${fmtR(st.expectancy_r)}</span>`;
+  $("fx-pf").textContent = st.avg_r_gross == null ? "" : `Before costs ${fmtR(st.avg_r_gross)} · avg ${pips(st.pips.avg_pips)} / trade`;
+  $("fx-fees").textContent = usd(st.costs);
+  $("fx-exp").textContent = `Spread ${usd(st.slippage)} · commission ${usd(st.fees)} · swap ${usd(st.funding)}`;
+  $("fx-more").innerHTML = `<span>Leverage <b>max ${f.leverage}:1</b></span><span>Spread <b>${f.spread_pips} pips</b></span><span>Commission <b>$${f.commission} / lot / side</b></span>
+    <span>Swap <b>${f.swap_long} / ${f.swap_short} pips per night</b></span><span>Shorts <b>${f.shorts ? "on" : "off"}</b></span><span>Options <b>${esc(strategyOpts(s).join(" · ") || "none")}</b></span>`;
+  $("fx-sub").innerHTML = r.fallback ? `<span class="down"><b>${esc(r.source)}</b></span> · ${r.interval}` : `${esc(r.symbol)} · ${r.interval} candles · ${esc(r.label)} · ${esc(r.source)}`;
+  const pr = (name, key) => [name, x => x[key] ? `${x[key].trades} trades · ${pips(x[key].pips)} <span class="muted">(before spread ${pips(x[key].pips_gross)})</span>` : "–"];
+  $("fx-stats").innerHTML = statsTable(r, [
+    pr("Pips: all", "pips"), pr("Pips: longs", "pips_long"), pr("Pips: shorts", "pips_short"),
+    ["Return / max drawdown", x => x.ret_to_dd == null ? "–" : x.ret_to_dd.toFixed(2)],
+    ["Swap paid (+) / received (−)", x => x.funding == null ? "–" : usd(x.funding)],
+    ...outcomeRows(r),
+  ]);
+  $("fx-stats-sub").textContent = `${r.n_candles.toLocaleString()} ${r.interval} candles · ${tfmt(r.from)} to ${tfmt(r.to)} · spread ${f.spread_pips} pips · ${r.source}`;
+  const Y = r.yearly || [];
+  $("fx-yearly").innerHTML = Y.length ? `<table><thead><tr><th>Year</th><th>Trades</th><th>W / L</th><th>Win rate</th><th>Expectancy before → after costs</th><th>Pips</th><th>Return</th></tr></thead><tbody>${
+    Y.map(y => `<tr><td>${y.year}</td><td>${y.trades}</td><td>${y.wins} / ${y.losses}</td><td>${y.win_rate == null ? "–" : y.win_rate.toFixed(1) + "%"}</td>
+      <td>${fmtR(y.exp_gross_r)} → <span class="${sgn(y.exp_net_r ?? 0)}">${fmtR(y.exp_net_r)}</span></td><td class="${sgn(y.pips)}">${pips(y.pips)}</td><td class="${sgn(y.return_pct)}">${pct(y.return_pct)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No data.</div>`;
+  $("fx-empty").hidden = true;
+  if (!fx.price) { fx.price = makePriceView("fx"); fx.eq = makeEquityView($("fx-eqchart")); fx.price.setDecimals(5); }
+  fx.price.fitted = fx.eq.fitted = false;
+  fx.price.setData({ candles: r.candles, mas: r.mas, ind: r.ind, trades: r.trades, signals: r.signals, strategy: s, extra: r.extra, orders: r.orders });
+  fx.eq.setData(r.candles.map((k, i) => ({ t: k[0], bot: r.equity[i], bh: r.bh[i], cmp: null })));
+  $("fx-lg-eq").textContent = usd(st.final); $("fx-lg-bh").textContent = usd(bh.final);
+  $("fx-lg-cmp-wrap").hidden = true;
+  $("fx-tradelist").innerHTML = r.trades.length ? fxTradeRows(r.trades) : `<div class="empty">No trades in this period.</div>`;
+}
+$("fx-run").addEventListener("click", runForex);
+document.querySelectorAll("#view-forex .form input").forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") runForex(); }));
+
+/* ================= LIVE ================= */
+const lv = { price: null, eq: null, state: null };
+let serverSkew = 0;
+
+function renderLive(s) {
+  lv.state = s; serverSkew = s.now - Date.now() / 1000;
+  const st = s.settings;
+  $("subtitle").textContent = `${st.symbol.replace(/USDT$/, "/USDT")} · ${s.source}`;
+  $("srcBadge").textContent = s.demo ? "Simulated prices" : "Live prices"; $("srcBadge").classList.toggle("live", !s.demo);
+  $("conn").classList.toggle("ok", s.connected); $("connText").textContent = s.connected ? "Connected" : "Disconnected";
+  $("alert").hidden = !s.error; $("alert").textContent = s.error ? `Lost connection to the price feed: ${s.error} Retrying…` : "";
+  $("pauseBtn").textContent = s.paused ? "Resume trading" : "Pause trading";
+
+  const fr = st.kind === "fractal";
+  const filt = [st.trend_len ? `price is above the ${st.trend_len} SMA` : "", st.rsi_max ? `RSI is below ${st.rsi_max}` : ""].filter(Boolean);
+  const exits = [st.stop ? `${st.stop}% stop-loss` : "", st.trail ? `${st.trail}% trailing stop` : ""].filter(Boolean);
+  const size = st.sizing === "risk" ? `Each trade risks ${st.risk_pct}% of equity (max 1× equity).` : st.sizing === "risk_fixed" ? `Each trade risks ${st.risk_pct}% of the start cash (max 1× equity).` : "Each trade uses all cash.";
+  const custom = st.kind !== "cross" && !fr;            // a strategy added later through the registry
+  $("rules").innerHTML = custom
+    ? `<li><b>${esc(regOf(st.kind).label || st.kind)}</b>: rules and settings are listed in the Backtest tab.</li>
+      <li>Checked once per closed ${st.interval} candle; stop and target on every price check. ${size} Market orders pay ${st.fee}% + ${st.slippage}% slippage, a take-profit limit ${st.fee_maker}%.${s.paused ? " Paused: no new buys, exits still run." : ""}</li>`
+    : fr
+    ? `<li><b>Buy</b> when EMA ${st.ema1} &gt; ${st.ema2} &gt; ${st.ema3} at a candle close and a bullish ${2 * st.frac_n + 1}-candle Williams fractal has just been confirmed whose ${st.pullback === "wick" ? "low" : "close"} reached EMA ${st.ema1}.</li>
+      <li><b>Stop</b> at EMA ${st.ema2} (EMA ${st.ema3} if the pullback went below EMA ${st.ema2})${st.stop_buf ? ` minus ${st.stop_buf}%` : ""}; <b>target</b> ${st.rr} × risk${st.trend_exit ? "; exits early if the EMA order breaks" : ""}. One trade at a time, long only.</li>
+      <li>Checked once per closed ${st.interval} candle; stop and target on every price check. ${size} Market orders pay ${st.fee}% + ${st.slippage}% slippage, the take-profit limit ${st.fee_maker}%.${s.paused ? " Paused: no new buys, exits still run." : ""}</li>`
+    : `<li><b>Buy</b> when the fast ${st.ma_type.toUpperCase()} crosses <i>above</i> the slow one${st.gap ? ` by more than ${st.gap}%` : ""}${filt.length ? `, as soon as ${filt.join(" and ")}` : ""}.</li>
+      <li><b>Sell</b> everything when it crosses back <i>below</i>${exits.length ? `, or on the ${exits.join(" / ")}` : ""}.</li>
+      <li>Checked once per closed ${st.interval} candle. ${st.sizing === "risk" && st.stop ? size + " " : ""}Each fill pays ${st.fee}% fee + ${st.slippage}% slippage.${s.paused ? " Paused: no new buys, exits still run." : ""}</li>`;
+  if (!s.ready) return;
+
+  const a = s.account, n = s.candles.length - 1, first = s.candles[0][4];
+  const base = s.base || "BTC";
+  $("lv-price-k").textContent = `${base} price`;
+  $("lv-price").textContent = usd(s.price, s.price_dp ?? 2);
+  const ch = (s.price / first - 1) * 100;
+  $("lv-price-s").innerHTML = s.demo ? "Simulated feed" : `<span class="${sgn(ch)}">${arrow(ch)} ${pct(ch)}</span> on chart`;
+  $("lv-eq").textContent = usd(a.equity);
+  $("lv-eq-s").innerHTML = `<span class="${sgn(a.pnl)}">${arrow(a.pnl)} ${usd(a.pnl)} (${pct(a.pnl_pct)})</span>`;
+  $("lv-bh").textContent = usd(s.bh_equity);
+  const bhPct = (s.bh_equity / a.start_cash - 1) * 100, gap = a.pnl_pct - bhPct;
+  $("lv-bh-s").innerHTML = `<span class="${sgn(gap)}">${arrow(gap)} Bot is ${Math.abs(gap).toFixed(2)} pts ${gap >= 0 ? "ahead" : "behind"}</span>`;
+  const holding = !!a.pos;
+  if (holding) {
+    $("lv-pos").textContent = a.btc.toFixed(a.btc >= 100 ? 2 : 6) + " " + base;
+    $("lv-pos-s").innerHTML = `<span class="${sgn(a.open_pnl)}">${arrow(a.open_pnl)} ${usd(a.open_pnl)} open</span> · cost ${usd(a.avg_cost)}`;
+  } else { $("lv-pos").textContent = "Cash"; $("lv-pos-s").textContent = usd(a.cash) + " available"; }
+  $("lv-ct").textContent = s.closed_trades; $("lv-ct-s").textContent = `Fees paid ${usd(a.fees)}`;
+  $("lv-sub").textContent = `${st.interval} candles · ${s.source}${s.paused ? " · trading paused" : ""}`;
+
+  const f = s.mas[0].data[n], sl = s.mas[1].data[n], sx = s.strat;
+  $("sig-rsi").textContent = num(sx.rsi, 1);
+  const lc = s.last_cross;
+  if (fr) {
+    const [e1, e2, e3] = sx.e || [], lf = sx.last_fractal;
+    $("sig-fn").textContent = `EMA ${st.ema1} / ${st.ema2}`; $("sig-f").textContent = `${usd(e1)} / ${usd(e2)}`;
+    $("sig-sn").textContent = `EMA ${st.ema3}`; $("sig-s").textContent = usd(e3);
+    $("sig-gn").textContent = "Ribbon";
+    $("sig-gap").innerHTML = sx.ribbon > 0 ? `<span class="up">Stacked up</span>` : sx.ribbon < 0 ? `<span class="down">Stacked down</span>` : "Mixed";
+    $("sig-filtn").textContent = "Last bullish fractal";
+    $("sig-filters").innerHTML = lf ? `${tfmt(lf.t)} · low ${usd(lf.x)} · ${lf.ok ? `<span class="up">valid setup</span>` : `<span class="muted">${esc(lf.why || "")}</span>`}` : "None yet";
+    $("sig-stopn").textContent = "Stop / target";
+    $("sig-stop").textContent = holding && sx.stop != null ? `${usd(sx.stop)} / ${usd(sx.target)}` : "Set on entry";
+    $("sig-lastn").textContent = "Last signal";
+    $("sig-last").textContent = lc && lc.kind === "fractal" ? `Fractal ▲ · ${tfmt(lc.t)}${lc.side ? ` · ${lc.side} ${lc.qty.toFixed(6)} ${base} at ${usd(lc.price, s.price_dp ?? 2)}` : ""}` : "None yet";
+    const ready = e1 != null && e3 != null;
+    $("sig-icon").textContent = !ready ? "·" : sx.ribbon > 0 ? "▲" : sx.ribbon < 0 ? "▼" : "–";
+    $("sig-icon").style.color = sx.ribbon > 0 ? "var(--up)" : sx.ribbon < 0 ? "var(--down)" : "var(--muted)";
+    $("sig-title").textContent = !ready ? "Warming up" : sx.ribbon > 0 ? "Uptrend (EMAs stacked up)" : sx.ribbon < 0 ? "Downtrend (long only: no trades)" : "No clear trend (EMAs mixed)";
+    $("sig-desc").textContent = !ready ? `Need ${st.ema3} candles for the slow EMA.` : holding ? `Holding ${base}.` + " Exits at the stop or the target; new signals are ignored."
+      : sx.ribbon > 0 ? `In cash. Waiting for a bullish fractal after a pullback to EMA ${st.ema1}.` : "In cash. Waiting for the EMAs to stack up.";
+  } else if (custom) {
+    const m = s.mas || [];
+    $("sig-fn").textContent = m[0] ? m[0].label : "–"; $("sig-f").textContent = m[0] ? usd(m[0].data[n]) : "–";
+    $("sig-sn").textContent = m[1] ? m[1].label : "–"; $("sig-s").textContent = m[1] ? usd(m[1].data[n]) : "–";
+    $("sig-gn").textContent = "Strategy"; $("sig-gap").textContent = regOf(st.kind).label || st.kind;
+    $("sig-filtn").textContent = "Waiting for"; $("sig-filters").innerHTML = sx.blockers.length ? esc(sx.blockers.join(", ")) : "–";
+    $("sig-stopn").textContent = "Stop / target"; $("sig-stop").textContent = holding && sx.stop != null ? `${usd(sx.stop)} / ${usd(sx.target)}` : "–";
+    $("sig-lastn").textContent = "Last signal"; $("sig-last").textContent = "–";
+    $("sig-icon").textContent = holding ? "●" : "·"; $("sig-icon").style.color = "var(--muted)";
+    $("sig-title").textContent = holding ? "In a trade" : "Waiting for a signal";
+    $("sig-desc").textContent = holding ? "Exits at the stop, the target or the strategy's exit signal." : "Entries follow the strategy's rules on each closed candle.";
+  } else {
+  $("sig-fn").textContent = maLabel(st, "fast"); $("sig-sn").textContent = maLabel(st, "slow");
+  $("sig-f").textContent = usd(f); $("sig-s").textContent = usd(sl);
+  $("sig-gn").textContent = "Gap between them"; $("sig-filtn").textContent = "Entry filters"; $("sig-stopn").textContent = "Exit stop"; $("sig-lastn").textContent = "Last crossover";
+  $("sig-filters").innerHTML = !filt.length ? "Off" : sx.blockers.length ? `<span class="down">Blocked: ${esc(sx.blockers.join(", "))}</span>` : `<span class="up">Passing</span>`;
+  $("sig-stop").textContent = holding && sx.stop ? `${usd(sx.stop)} (${sx.stop_kind})` : exits.length ? "Set when holding" : "Off";
+  if (f != null && sl != null) {
+    const above = f > sl, g = (f / sl - 1) * 100;
+    $("sig-gap").innerHTML = `<span class="${sgn(g)}">${pct(g, 3)}</span>`;
+    $("sig-icon").textContent = above ? "▲" : "▼"; $("sig-icon").style.color = above ? "var(--up)" : "var(--down)";
+    $("sig-title").textContent = above ? "Fast is above slow (uptrend)" : "Fast is below slow (downtrend)";
+    $("sig-desc").textContent = holding ? `Holding ${base}.` + " Sells if the fast average crosses back below" + (exits.length ? " or the stop is hit." : ".")
+      : sx.armed ? "Golden cross happened. Buys as soon as the entry filters pass."
+      : above ? "In cash. Waiting for the next golden cross to buy." : "In cash. Buys if the fast average crosses above.";
+  } else { $("sig-title").textContent = "Warming up"; $("sig-desc").textContent = `Need ${st.slow} candles for the slow average.`; }
+  $("sig-last").textContent = lc && lc.kind !== "fractal" ? `${lc.kind === "golden" ? "Golden cross ▲" : "Death cross ▼"} · ${tfmt(lc.t)}${lc.side ? ` · ${lc.side} ${lc.qty.toFixed(6)} ${base} at ${usd(lc.price, s.price_dp ?? 2)}` : ""}` : "None yet";
+  }
+
+  $("lv-empty").hidden = true;
+  if (!lv.price) { lv.price = makePriceView("lv"); lv.eq = makeEquityView($("lv-eqchart")); }
+  if (lv.price.dp !== (s.price_dp ?? 2)) lv.price.setDecimals(s.price_dp ?? 2);
+  const key = st.symbol + st.interval + st.kind;
+  if (lv.key !== key) { lv.price.fitted = false; lv.key = key; }
+  lv.price.setData({ candles: s.candles, mas: s.mas, ind: s.ind, trades: s.trades, strategy: st });
+  lv.eq.setData(s.equity_hist);
+  $("lv-lg-eq").textContent = usd(a.equity); $("lv-lg-bh").textContent = usd(s.bh_equity);
+
+  $("activity").innerHTML = s.activity.map(x => `<div class="act"><time>${hms(x.t)}</time><span class="kind ${x.kind}">${x.kind}</span><span>${esc(x.msg)}</span></div>`).join("") || `<div class="empty">Nothing yet.</div>`;
+  $("lv-trades").innerHTML = s.trades.length ? tradeRows(s.trades, false, s.base || "BTC", s.price_dp ?? 2) : `<div class="empty">No trades yet. The first one happens on the next ${fr ? "valid fractal setup" : "crossover"}.</div>`;
+}
+function tickClocks() {
+  const s = lv.state; if (!s || !s.ready) return;
+  const now = Date.now() / 1000 + serverSkew;
+  $("sig-close").textContent = dur(s.candle_closes_at - now);
+  $("sig-next").textContent = dur(s.next_poll - now);
+}
+async function pollLive() {
+  let s;
+  try { s = await api("/api/state"); }
+  catch { $("conn").classList.remove("ok"); $("connText").textContent = "Disconnected"; $("alert").hidden = false; $("alert").textContent = "Lost connection to the bot. Is `python app.py` still running? Retrying…"; return; }
+  try { renderLive(s); } catch (e) { console.error("Live view render failed:", e); }
+}
+$("pauseBtn").addEventListener("click", async () => { await api("/api/pause", { paused: !lv.state?.paused }); pollLive(); });
+
+/* settings dialog */
+let resetArmed = false;
+function fillSettings(st) {
+  $("st-symbol").value = st.symbol; $("st-interval").value = st.interval; $("st-poll").value = st.poll; $("st-cash").value = st.cash;
+  $("st-fee").value = st.fee; $("st-feemaker").value = st.fee_maker ?? 0.08; $("st-slip").value = st.slippage;
+  fillStrat("st", st);
+}
+$("settingsBtn").addEventListener("click", () => {
+  const st = lv.state?.settings; if (!st) return;
+  fillSettings(st); setStatus("st-status", ""); resetArmed = false; $("st-reset").textContent = "Reset account";
+  $("settings").showModal();
+});
+$("st-copy").addEventListener("click", e => {
+  e.preventDefault();
+  const p = btParams();
+  fillSettings({ ...lv.state.settings, symbol: p.symbol, interval: p.interval, fee: p.fee, fee_maker: p.fee_maker, slippage: p.slippage, ...stratFrom("bt") });
+  setStatus("st-status", p.shorts ? "Copied (shorts are backtest only, live stays long only). Press Save to apply." : "Copied. Press Save to apply.");
+});
+$("st-save").addEventListener("click", async e => {
+  e.preventDefault();
+  try {
+    await api("/api/settings", { symbol: $("st-symbol").value, interval: $("st-interval").value, fee: +$("st-fee").value, fee_maker: +$("st-feemaker").value,
+      slippage: +$("st-slip").value, poll: +$("st-poll").value, ...stratFrom("st") });
+    $("settings").close(); setTimeout(pollLive, 400);
+  } catch (err) { setStatus("st-status", err.message, true); }
+});
+$("st-cancel").addEventListener("click", e => { e.preventDefault(); $("settings").close(); });
+$("st-reset").addEventListener("click", async () => {
+  if (!resetArmed) { resetArmed = true; $("st-reset").textContent = "Click again to confirm reset"; return; }
+  await api("/api/reset", { cash: +$("st-cash").value }); $("settings").close(); pollLive();
+});
+
+/* ---------- boot ---------- */
+if (!LC) document.querySelectorAll(".empty-chart").forEach(e => e.textContent = "Chart library could not load. Check your internet connection and refresh.");
+(async () => {
+  try { REG = await api("/api/strategies"); }
+  catch (e) { console.error("Could not load the strategy list:", e); }
+  for (const x of ["bt", "st", "fu", "fx"]) fillKindSelect(x);
+  buildStrategyBlocks("bt", true); buildStrategyBlocks("st", true); buildStrategyBlocks("fu", false); buildStrategyBlocks("fx", false);
+  persist([...BT_FIELDS.map(f => "bt-" + f), ...[...$("bt-strat-blocks").querySelectorAll("input[id],select[id]")].map(e => e.id)]);
+  persist([...$("view-futures").querySelector("section.panel").querySelectorAll("input[id],select[id]")].map(e => e.id));
+  persist([...$("view-forex").querySelector("section.panel").querySelectorAll("input[id],select[id]")].map(e => e.id));
+  for (const x of ["bt", "st", "fu", "fx"]) { wireKind(x); applyKind(x); }
+  showView(store.get("view", "backtest"));
+  pollLive(); setInterval(pollLive, 2000); setInterval(tickClocks, 1000);
+})();
+</script>
+</body>
+</html>
